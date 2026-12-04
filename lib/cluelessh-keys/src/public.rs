@@ -111,7 +111,7 @@ impl PublicKey {
                 p.string(b"nistp256");
                 // > point compression MAY be used.
                 // But OpenSSH does not appear to support that, so let's NOT use it.
-                p.string(public_key.to_encoded_point(false).as_bytes());
+                p.string(public_key.to_sec1_point(false).as_bytes());
             }
         }
         p.finish()

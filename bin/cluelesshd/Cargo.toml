@@ -8,23 +8,33 @@ cluelessh-format = { path = "../../lib/cluelessh-format" }
 cluelessh-protocol = { path = "../../lib/cluelessh-protocol" }
 cluelessh-tokio = { path = "../../lib/cluelessh-tokio" }
 cluelessh-transport = { path = "../../lib/cluelessh-transport" }
-tokio = { version = "1.39.2", features = ["full"] }
+tokio = { version = "1.54.1", features = ["full"] }
 tracing.workspace = true
 eyre.workspace = true
-tracing-subscriber = { version = "0.3.18", features = ["env-filter", "json"] }
-rustix = { version = "0.38.35", features = ["pty", "termios", "procfs", "process", "stdio", "net", "fs", "thread", "pipe"] }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+rustix = { version = "1.1.6", features = [
+    "pty",
+    "termios",
+    "mount",
+    "process",
+    "stdio",
+    "net",
+    "fs",
+    "thread",
+    "pipe",
+] }
 users = "0.11.0"
-futures = "0.3.30"
-thiserror = "1.0.63"
+futures = "0.3.34"
+thiserror = "2.0.21"
 cluelessh-keys = { version = "0.1.0", path = "../../lib/cluelessh-keys" }
-serde = { version = "1.0.209", features = ["derive"] }
-toml = "0.8.19"
-clap = { version = "4.5.16", features = ["derive"] }
-postcard = { version = "1.0.10", features = ["alloc"] }
-libc = "0.2.158"
-seccompiler = "0.4.0"
-secrecy = { version = "0.8.0", features = ["serde"] }
-zeroize = "1.8.1"
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"
+clap = { version = "4.6.10", features = ["derive"] }
+postcard = { version = "1.2.0", features = ["alloc"] }
+libc = "0.2.191"
+seccompiler = "0.5.0"
+secrecy = { version = "0.10.3", features = ["serde"] }
+zeroize = "1.9.2"
 
 [lints]
 workspace = true

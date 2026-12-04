@@ -7,7 +7,7 @@ use std::{
 
 use eyre::{bail, Result, WrapErr};
 use rustix::{
-    fs::UnmountFlags,
+    mount::UnmountFlags,
     process::WaitOptions,
     thread::{Pid, UnshareFlags},
 };
@@ -119,23 +119,25 @@ fn unshare_namespaces() -> Result<()> {
             match code {
                 Err(_) => std::process::exit(2),
                 Ok(None) => std::process::exit(1),
-                Ok(Some(code)) => std::process::exit(code.as_raw() as i32),
+                Ok(Some((_, code))) => std::process::exit(code.as_raw() as i32),
             }
         }
         Fork::Child => {} // Move on
     }
 
     // The complicated incarnation to get a mount namespace working.
-    let result = rustix::thread::unshare(
-        UnshareFlags::NEWNS
-            | UnshareFlags::NEWNET
-            | UnshareFlags::NEWIPC
-            | UnshareFlags::NEWPID
-            | UnshareFlags::NEWTIME
-            | UnshareFlags::NEWUTS
-            | UnshareFlags::NEWUSER,
-    )
-    .wrap_err("unsharing namespaces");
+    let result = unsafe {
+        rustix::thread::unshare_unsafe(
+            UnshareFlags::NEWNS
+                | UnshareFlags::NEWNET
+                | UnshareFlags::NEWIPC
+                | UnshareFlags::NEWPID
+                | UnshareFlags::NEWTIME
+                | UnshareFlags::NEWUTS
+                | UnshareFlags::NEWUSER,
+        )
+        .wrap_err("unsharing namespaces")
+    };
 
     let value = if result.is_ok() { 1 } else { 0 };
 
@@ -164,7 +166,7 @@ fn unshare_namespaces() -> Result<()> {
             match code {
                 Err(_) => std::process::exit(2),
                 Ok(None) => std::process::exit(1),
-                Ok(Some(code)) => std::process::exit(code.as_raw() as i32),
+                Ok(Some((_, code))) => std::process::exit(code.as_raw() as i32),
             }
         }
         Fork::Child => {} // Move on
@@ -189,12 +191,12 @@ fn unshare_namespaces() -> Result<()> {
     std::fs::create_dir_all(new_root)?;
     std::fs::create_dir_all(&old_root)?;
 
-    rustix::fs::bind_mount(new_root, new_root).wrap_err("bind mount the empty dir")?;
+    rustix::mount::mount_bind(new_root, new_root).wrap_err("bind mount the empty dir")?;
 
     rustix::process::pivot_root(new_root, old_root).wrap_err("pivoting root")?;
 
     // TODO: can we get rid of it entirely?
-    rustix::fs::unmount("/old-root", UnmountFlags::DETACH).wrap_err("unmounting old root")?;
+    rustix::mount::unmount("/old-root", UnmountFlags::DETACH).wrap_err("unmounting old root")?;
 
     Ok(())
 }
@@ -226,6 +228,7 @@ fn seccomp() -> Result<()> {
     let filter = SeccompFilter::new(
         vec![
             (libc::SYS_write, vec![]),
+            (libc::SYS_brk, vec![]),
             (libc::SYS_epoll_create1, vec![]),
             (libc::SYS_eventfd2, vec![]),
             (libc::SYS_epoll_wait, vec![]),
@@ -266,6 +269,7 @@ fn seccomp() -> Result<()> {
             (libc::SYS_exit, vec![]),
             (libc::SYS_exit_group, vec![]),
             (libc::SYS_sched_yield, vec![]),
+            (libc::SYS_gettid, vec![]),
             (
                 libc::SYS_ioctl,
                 vec![SeccompRule::new(vec![Cond::new(

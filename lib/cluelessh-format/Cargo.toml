@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-crypto-bigint = { version = "0.5.5", features = ["generic-array"] }
+crypto-bigint = { version = "0.7.11", features = [] }
 
 [lints]
 workspace = true

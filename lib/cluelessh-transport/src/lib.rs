@@ -7,6 +7,7 @@ use std::fmt::Debug;
 
 use cluelessh_format::ParseError;
 pub use packet::Msg;
+use rand_core::TryCryptoRng;
 use serde::{Deserialize, Serialize};
 
 // TODO: extensions
@@ -45,25 +46,22 @@ pub trait SshRng: Send + Sync {
     fn fill_bytes(&mut self, dest: &mut [u8]);
 }
 struct SshRngRandAdapter<'a>(&'a mut dyn SshRng);
-impl rand_core::CryptoRng for SshRngRandAdapter<'_> {}
-impl rand_core::RngCore for SshRngRandAdapter<'_> {
-    fn next_u32(&mut self) -> u32 {
-        self.next_u64() as u32
+impl rand_core::TryRng for SshRngRandAdapter<'_> {
+    type Error = !;
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        rand_core::utils::next_word_via_fill(self)
     }
 
-    fn next_u64(&mut self) -> u64 {
-        rand_core::impls::next_u64_via_fill(self)
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        rand_core::utils::next_word_via_fill(self)
     }
 
-    fn fill_bytes(&mut self, dest: &mut [u8]) {
-        self.0.fill_bytes(dest);
-    }
-
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> std::result::Result<(), rand_core::Error> {
-        self.fill_bytes(dest);
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+        self.0.fill_bytes(dst);
         Ok(())
     }
 }
+impl TryCryptoRng for SshRngRandAdapter<'_> {}
 
 #[macro_export]
 macro_rules! peer_error {

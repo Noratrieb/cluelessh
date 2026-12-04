@@ -4,6 +4,7 @@ use std::mem;
 
 use auth::AuthOption;
 use cluelessh_connection::ChannelOperation;
+use rand::TryRng;
 use tracing::debug;
 
 // Re-exports
@@ -15,8 +16,7 @@ pub use cluelessh_transport::{Result, SshStatus};
 pub struct OsRng;
 impl transport::SshRng for OsRng {
     fn fill_bytes(&mut self, dest: &mut [u8]) {
-        use rand::RngCore;
-        rand::rngs::OsRng.fill_bytes(dest);
+        rand::rngs::SysRng.try_fill_bytes(dest).unwrap();
     }
 }
 

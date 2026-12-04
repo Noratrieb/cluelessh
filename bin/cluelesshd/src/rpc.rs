@@ -4,6 +4,7 @@ use std::fmt::Debug;
 use std::io;
 use std::io::IoSlice;
 use std::io::IoSliceMut;
+use std::mem::MaybeUninit;
 use std::os::fd::AsFd;
 use std::os::fd::BorrowedFd;
 use std::os::fd::OwnedFd;
@@ -28,7 +29,7 @@ use rustix::net::SendAncillaryMessage;
 use rustix::net::SendFlags;
 use rustix::termios::Winsize;
 use secrecy::ExposeSecret;
-use secrecy::Secret;
+use secrecy::SecretBox;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::Interest;
@@ -114,13 +115,12 @@ impl Debug for SerializableSharedSecret {
 }
 impl secrecy::CloneableSecret for SerializableSharedSecret {}
 impl secrecy::SerializableSecret for SerializableSharedSecret {}
-impl secrecy::DebugSecret for SerializableSharedSecret {}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct KeyExchangeResponse {
     pub hash: SessionId,
     pub server_ephemeral_public_key: Vec<u8>,
-    pub shared_secret: secrecy::Secret<SerializableSharedSecret>,
+    pub shared_secret: secrecy::SecretBox<SerializableSharedSecret>,
     pub signature: Signature,
 }
 
@@ -140,11 +140,6 @@ struct ShellRequest {
     command: Option<String>,
     subsystem: Option<String>,
     env: Vec<(String, String)>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-struct ShellRequestPty {
-    term: String,
 }
 
 type VerifySignatureResponse = bool;
@@ -246,9 +241,9 @@ impl Server {
                 let resp = KeyExchangeResponse {
                     hash: resp.hash,
                     server_ephemeral_public_key: resp.server_ephemeral_public_key,
-                    shared_secret: Secret::new(SerializableSharedSecret(
-                        resp.shared_secret.expose_secret().0.to_vec(),
-                    )),
+                    shared_secret: SecretBox::new(Box::new(SerializableSharedSecret(
+                        resp.shared_secret.expose_secret().to_vec(),
+                    ))),
                     signature: resp.signature,
                 };
 
@@ -339,13 +334,14 @@ impl Server {
 
                 let result = self.shell(&user, req).await.map_err(|err| err.to_string());
 
+                let (resp, fds) = match result {
+                    Ok(fds) => (Ok(()), fds),
+                    Err(err) => (Err(err), vec![]),
+                };
+
                 self.respond_ancillary::<ShellResponse>(
-                    result.as_ref().map(drop).map_err(Clone::clone),
-                    &result
-                        .unwrap_or_default()
-                        .iter()
-                        .map(|fd| fd.as_fd())
-                        .collect::<Vec<_>>(),
+                    resp,
+                    &fds.iter().map(|fd| fd.as_fd()).collect::<Vec<_>>(),
                 )
                 .await?;
             }
@@ -493,9 +489,11 @@ impl Client {
             hash: resp.hash,
             server_ephemeral_public_key: resp.server_ephemeral_public_key,
             shared_secret: cluelessh_transport::crypto::SharedSecret::new(
-                cluelessh_transport::crypto::SharedSecretInner(
-                    resp.shared_secret.expose_secret().0.clone(),
-                ),
+                resp.shared_secret
+                    .expose_secret()
+                    .0
+                    .clone()
+                    .into_boxed_slice(),
             ),
             signature: resp.signature,
         })
@@ -618,7 +616,7 @@ async fn send_with_fds(socket: &UnixDatagram, data: &[u8], fds: &[BorrowedFd<'_>
 
     socket
         .async_io(Interest::WRITABLE, || {
-            let mut space = [0; rustix::cmsg_space!(ScmRights(3))]; //we send up to 3 fds at once
+            let mut space = [MaybeUninit::new(0); rustix::cmsg_space!(ScmRights(3))]; //we send up to 3 fds at once
             let mut ancillary = SendAncillaryBuffer::new(&mut space);
 
             ancillary.push(SendAncillaryMessage::ScmRights(fds));
@@ -637,7 +635,7 @@ async fn send_with_fds(socket: &UnixDatagram, data: &[u8], fds: &[BorrowedFd<'_>
 
 async fn receive_with_fds<R: DeserializeOwned>(socket: &UnixDatagram) -> Result<(R, Vec<OwnedFd>)> {
     let mut data = Zeroizing::new([0; MAX_DATA_SIZE]);
-    let mut space = [0; rustix::cmsg_space!(ScmRights(3))]; // maximum size
+    let mut space = [MaybeUninit::new(0); rustix::cmsg_space!(ScmRights(3))]; // maximum size
     let mut cmesg_buf = RecvAncillaryBuffer::new(&mut space);
 
     let read = socket

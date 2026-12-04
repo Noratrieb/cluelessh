@@ -1,5 +1,5 @@
 use crate::Result;
-use aes_gcm::{aead::AeadMutInPlace, KeyInit};
+use aes_gcm::{aead::AeadInPlace, KeyInit};
 use chacha20::cipher::{StreamCipher, StreamCipherSeek};
 use subtle::ConstantTimeEq;
 
@@ -105,9 +105,9 @@ impl ChaCha20Poly1305OpenSsh {
             poly1305::Poly1305::new(&poly1305_key.into()).compute_unpadded(authenticated)
         };
 
-        let read_tag = poly1305::Tag::from_slice(&bytes.full_packet()[tag_offset..]);
+        let read_tag = poly1305::Tag::try_from(&bytes.full_packet()[tag_offset..]).unwrap();
 
-        if !bool::from(mac.ct_eq(read_tag)) {
+        if !bool::from(mac.ct_eq(&read_tag)) {
             return Err(crate::peer_error!(
                 "failed to decrypt: invalid poly1305 MAC"
             ));
@@ -181,7 +181,7 @@ impl<'a> Aes256GcmOpenSsh<'a> {
     }
 
     fn decrypt_packet(&mut self, mut bytes: RawPacket, _packet_number: u64) -> Result<Packet> {
-        let mut cipher = aes_gcm::Aes256Gcm::new(&self.key);
+        let cipher = aes_gcm::Aes256Gcm::new(&self.key);
 
         let mut len = [0; 4];
         len.copy_from_slice(&bytes.full_packet()[..4]);
@@ -211,7 +211,7 @@ impl<'a> Aes256GcmOpenSsh<'a> {
             <aes_gcm::aes::Aes256 as aes_gcm::aes::cipher::BlockSizeUser>::block_size() as u8,
         );
 
-        let mut cipher = aes_gcm::Aes256Gcm::new(&self.key);
+        let cipher = aes_gcm::Aes256Gcm::new(&self.key);
 
         let (aad, plaintext) = bytes.split_at_mut(4);
 

@@ -6,10 +6,10 @@ edition = "2021"
 [dependencies]
 eyre.workspace = true
 tracing.workspace = true
-tracing-subscriber = { version = "0.3.18", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 cluelessh-sftp = { path = "../../lib/cluelessh-sftp" }
-tokio = "1.40.0"
-rustix = { version = "0.38.35", features = ["stdio"] }
+tokio = "1.54.1"
+rustix = { version = "1.1.6", features = ["stdio"] }
 
 [lints]
 workspace = true

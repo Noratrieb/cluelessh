@@ -4,14 +4,12 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-clap = { version = "4.5.16", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 eyre.workspace = true
-tracing.workspace = true
-
 cluelessh-keys = { path = "../../lib/cluelessh-keys" }
-base64 = "0.22.1"
-rpassword = "7.3.1"
-pem = "3.0.4"
+base64 = "0.23.1"
+rpassword = "7.5.5"
+pem = "4.0.0"
 
 [lints]
 workspace = true

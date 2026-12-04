@@ -217,7 +217,7 @@ impl EncryptedPrivateKeys {
                     }
 
                     let q = p.string()?;
-                    if q != public_key.to_encoded_point(false).as_bytes() {
+                    if q != public_key.to_sec1_point(false).as_bytes() {
                         return Err(cluelessh_format::ParseError(format!("public key mismatch")));
                     }
 
@@ -342,7 +342,7 @@ impl PlaintextPrivateKey {
                 // <https://datatracker.ietf.org/doc/html/draft-miller-ssh-agent#name-ecdsa-keys>
                 enc.string(self.private_key.algorithm_name());
                 enc.string("nistp256");
-                enc.string(public_key.to_encoded_point(false));
+                enc.string(public_key.to_sec1_point(false));
                 enc.mpint(p256::U256::from(private_key.as_nonzero_scalar().as_ref()));
             }
         }

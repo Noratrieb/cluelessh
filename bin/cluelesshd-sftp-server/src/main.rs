@@ -47,7 +47,7 @@ impl AsyncFdWrapper {
     fn from_fd(fd: OwnedFd) -> Result<Self> {
         rustix::io::ioctl_fionbio(&fd, true).wrap_err("putting fd into nonblocking mode")?;
         Ok(Self {
-            fd: AsyncFd::new(fd).wrap_err("failed to register async event")?,
+            fd: unsafe { AsyncFd::register(fd).wrap_err("failed to register async event")? },
         })
     }
 }

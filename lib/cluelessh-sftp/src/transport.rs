@@ -14,7 +14,7 @@ impl Packet {
         self.payload[4]
     }
 
-    pub fn payload_reader(&self) -> Reader {
+    pub fn payload_reader(&self) -> Reader<'_> {
         Reader::new(&&self.payload[5..])
     }
 

@@ -1,5 +1,6 @@
 pub mod encrypt;
 
+use aes_gcm::aead::Generate;
 use cluelessh_keys::{public::PublicKey, signature::Signature};
 use p256::ecdsa::signature::Verifier;
 use secrecy::ExposeSecret;
@@ -10,13 +11,13 @@ use crate::{
     peer_error, Msg, Result, SessionId, SshRng,
 };
 
-pub type SharedSecret = secrecy::Secret<SharedSecretInner>;
+pub type SharedSecret = secrecy::SecretSlice<u8>;
 
 #[derive(Clone)]
 pub struct SharedSecretInner(pub Vec<u8>);
-impl secrecy::Zeroize for SharedSecretInner {
+impl secrecy::zeroize::Zeroize for SharedSecretInner {
     fn zeroize(&mut self) {
-        secrecy::Zeroize::zeroize(&mut self.0);
+        secrecy::zeroize::Zeroize::zeroize(&mut self.0);
     }
 }
 impl secrecy::CloneableSecret for SharedSecretInner {}
@@ -63,7 +64,8 @@ pub fn kex_algorithm_by_name(name: &str) -> Option<KexAlgorithm> {
 pub const KEX_CURVE_25519_SHA256: KexAlgorithm = KexAlgorithm {
     name: "curve25519-sha256",
     generate_secret: |rng| {
-        let secret = x25519_dalek::EphemeralSecret::random_from_rng(crate::SshRngRandAdapter(rng));
+        let secret =
+            x25519_dalek::EphemeralSecret::random_from_rng(&mut crate::SshRngRandAdapter(rng));
         let my_public_key = x25519_dalek::PublicKey::from(&secret);
 
         KeyExchangeSecret {
@@ -78,8 +80,8 @@ pub const KEX_CURVE_25519_SHA256: KexAlgorithm = KexAlgorithm {
                 let peer_public_key = x25519_dalek::PublicKey::from(peer_public_key);
                 let shared_secret = secret.diffie_hellman(&peer_public_key); // K
 
-                Ok(secrecy::Secret::new(SharedSecretInner(
-                    shared_secret.as_bytes().to_vec(),
+                Ok(secrecy::SecretSlice::new(Box::new(
+                    shared_secret.to_bytes(),
                 )))
             }),
         }
@@ -89,8 +91,9 @@ pub const KEX_CURVE_25519_SHA256: KexAlgorithm = KexAlgorithm {
 pub const KEX_ECDH_SHA2_NISTP256: KexAlgorithm = KexAlgorithm {
     name: "ecdh-sha2-nistp256",
     generate_secret: |rng| {
-        let secret = p256::ecdh::EphemeralSecret::random(&mut crate::SshRngRandAdapter(rng));
-        let my_public_key = p256::EncodedPoint::from(secret.public_key());
+        let secret =
+            p256::ecdh::EphemeralSecret::generate_from_rng(&mut crate::SshRngRandAdapter(rng));
+        let my_public_key = p256::Sec1Point::from(secret.public_key());
 
         KeyExchangeSecret {
             pubkey: my_public_key.as_bytes().to_vec(),
@@ -105,9 +108,9 @@ pub const KEX_ECDH_SHA2_NISTP256: KexAlgorithm = KexAlgorithm {
 
                 let shared_secret = secret.diffie_hellman(&peer_public_key); // K
 
-                Ok(secrecy::Secret::new(SharedSecretInner(
-                    shared_secret.raw_secret_bytes().to_vec(),
-                )))
+                Ok(secrecy::SecretSlice::new(
+                    shared_secret.raw_secret_bytes().to_vec().into_boxed_slice(),
+                ))
             }),
         }
     },
@@ -187,7 +190,6 @@ const HOSTKEY_VERIFY_ECDSA_SHA2_NISTP256: HostKeyVerifyAlgorithm = HostKeyVerify
         let public_key = PublicKey::from_wire_encoding(public_key)
             .map_err(|err| peer_error!("incorrect public host key: {err}"))?;
 
-        dbg!(&public_key);
         let PublicKey::EcdsaSha2NistP256 { public_key } = public_key else {
             return Err(peer_error!("incorrect algorithm for public host key"));
         };
@@ -472,7 +474,7 @@ fn derive_key(
 
     for i in 0..(padded_key_size / sha2len) {
         let mut hash = <sha2::Sha256 as sha2::Digest>::new();
-        encode_mpint_for_hash(k.expose_secret().0.as_slice(), |data| hash.update(data));
+        encode_mpint_for_hash(k.expose_secret(), |data| hash.update(data));
         hash.update(h);
 
         if i == 0 {
@@ -533,7 +535,7 @@ pub fn key_exchange_hash(
     // <https://datatracker.ietf.org/doc/html/rfc5656#section-4>
     hash_string(&mut hash, eph_client_public_key); // Q_C
     hash_string(&mut hash, eph_server_public_key); // Q_S
-    hash_mpint(&mut hash, shared_secret.expose_secret().0.as_slice()); // K
+    hash_mpint(&mut hash, shared_secret.expose_secret()); // K
 
     let hash = hash.finalize();
     hash.into()

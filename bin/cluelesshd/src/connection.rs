@@ -373,13 +373,13 @@ impl SessionState {
                 }
             }
             ChannelUpdateKind::Eof => {
+                // close stdin of the shell to signal EOF
                 if let Some(writer) = &mut self.writer {
                     writer.shutdown().await?;
                 }
-                // TODO: somehow this isn't enough to close an SFTP connection....
                 self.writer = None;
-                self.reader = None;
-                self.reader_ext = None;
+
+                // TODO: somehow this isn't enough to close an SFTP connection....
             }
             ChannelUpdateKind::Open(_)
             | ChannelUpdateKind::Closed
@@ -467,7 +467,7 @@ impl AsyncFdWrapper {
     fn from_fd(fd: OwnedFd) -> Result<Self> {
         rustix::io::ioctl_fionbio(&fd, true).wrap_err("putting fd into nonblocking mode")?;
         Ok(Self {
-            fd: AsyncFd::new(fd).wrap_err("failed to register async event")?,
+            fd: unsafe { AsyncFd::register(fd).wrap_err("failed to register async event")? },
         })
     }
 }

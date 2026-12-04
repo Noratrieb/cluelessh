@@ -289,7 +289,7 @@ pub(crate) struct KeyExchangeInitPacket<'a> {
 }
 
 impl<'a> KeyExchangeInitPacket<'a> {
-    pub(crate) fn parse(payload: &'a [u8]) -> Result<KeyExchangeInitPacket<'_>> {
+    pub(crate) fn parse(payload: &'a [u8]) -> Result<KeyExchangeInitPacket<'a>> {
         let mut c = Reader::new(payload);
 
         let kind = c.u8()?;
@@ -356,7 +356,7 @@ pub(crate) struct KeyExchangeEcDhInitPacket<'a> {
     pub(crate) qc: &'a [u8],
 }
 impl<'a> KeyExchangeEcDhInitPacket<'a> {
-    pub(crate) fn parse(payload: &'a [u8]) -> Result<KeyExchangeEcDhInitPacket<'_>> {
+    pub(crate) fn parse(payload: &'a [u8]) -> Result<KeyExchangeEcDhInitPacket<'a>> {
         let mut c = Reader::new(payload);
 
         let kind = c.u8()?;

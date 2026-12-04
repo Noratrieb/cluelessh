@@ -9,7 +9,7 @@ use std::{
 use clap::Parser;
 
 use eyre::Context;
-use rand::RngCore;
+use rand::TryRng;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
@@ -25,7 +25,7 @@ use tracing_subscriber::EnvFilter;
 struct ThreadRngRand;
 impl cluelessh_protocol::transport::SshRng for ThreadRngRand {
     fn fill_bytes(&mut self, dest: &mut [u8]) {
-        rand::thread_rng().fill_bytes(dest);
+        rand::rng().try_fill_bytes(dest).unwrap();
     }
 }
 
