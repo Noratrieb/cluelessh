@@ -1,3 +1,5 @@
+#![allow(unused)]
+
 use std::{collections::VecDeque, mem};
 
 use tracing::{debug, info, trace};
@@ -5,7 +7,7 @@ use tracing::{debug, info, trace};
 use crate::{
     crypto::{
         self, AlgorithmName, EncodedSshSignature, EncryptionAlgorithm, HostKeyVerifyAlgorithm,
-        KeyExchangeSecret, SharedSecret, SupportedAlgorithms,
+        ServerKeyExchangeResponse, SharedSecret, SupportedAlgorithms,
     },
     packet::{Packet, PacketTransport, ProtocolIdentParser, RecvBytesResult},
     peer_error, Msg, Result, SessionId, SshRng, SshStatus,
@@ -37,7 +39,7 @@ enum ClientState {
     DhKeyInit {
         client_ident: Vec<u8>,
         server_ident: Vec<u8>,
-        kex_secret: Option<KeyExchangeSecret>,
+        kex_secret: Option<ServerKeyExchangeResponse>,
         server_hostkey_algorithm: HostKeyVerifyAlgorithm,
         encryption_client_to_server: EncryptionAlgorithm,
         encryption_server_to_client: EncryptionAlgorithm,
@@ -218,7 +220,8 @@ impl ClientConnection {
                         return Err(peer_error!("does not support guessed kex init packages"));
                     }
 
-                    let kex_secret = (kex_algorithm.generate_secret)(&mut *self.rng);
+                    /*
+                    let kex_secret = (kex_algorithm.key_exchange_server)(&mut *self.rng);
 
                     self.packet_transport
                         .queue_packet(Packet::new_msg_kex_ecdh_init(&kex_secret.pubkey));
@@ -233,6 +236,8 @@ impl ClientConnection {
                         client_kexinit: mem::take(client_kexinit),
                         server_kexinit: packet.payload,
                     };
+                    */
+                    todo!("fix new kex for client")
                 }
                 ClientState::DhKeyInit {
                     client_ident,
@@ -262,8 +267,10 @@ impl ClientConnection {
                     let server_ephermal_key = dh.string()?;
                     let signature = dh.string()?;
 
+                    /*
+
                     let kex_secret = mem::take(kex_secret).unwrap();
-                    let shared_secret = (kex_secret.exchange)(server_ephermal_key)?;
+                    let shared_secret = (kex_secret.exchange)(server_ephermal_key, &mut *self.rng)?;
 
                     // The exchange hash serves as the session identifier.
                     let hash = crypto::key_exchange_hash(
@@ -297,6 +304,10 @@ impl ClientConnection {
                         encryption_client_to_server: *encryption_client_to_server,
                         encryption_server_to_client: *encryption_server_to_client,
                     };
+
+                    */
+
+                    todo!("fix kex for client")
                 }
                 ClientState::NewKeys {
                     h,

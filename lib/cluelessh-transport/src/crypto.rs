@@ -2,8 +2,10 @@ pub mod encrypt;
 
 use aes_gcm::aead::Generate;
 use cluelessh_keys::{public::PublicKey, signature::Signature};
+use ml_kem::{array::typenum::Unsigned, Encapsulate, Kem, KeySizeUser};
 use p256::ecdsa::signature::Verifier;
 use secrecy::ExposeSecret;
+use serde::{Deserialize, Serialize};
 use sha2::Digest;
 
 use crate::{
@@ -11,7 +13,13 @@ use crate::{
     peer_error, Msg, Result, SessionId, SshRng,
 };
 
-pub type SharedSecret = secrecy::SecretSlice<u8>;
+pub use secrecy::SecretSlice;
+
+#[derive(Clone)]
+pub struct SharedSecret {
+    pub bytes: secrecy::SecretSlice<u8>,
+    pub kex_alg_type: KexAlgorithmType,
+}
 
 #[derive(Clone)]
 pub struct SharedSecretInner(pub Vec<u8>);
@@ -33,11 +41,21 @@ impl AlgorithmName for &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+pub enum KexAlgorithmType {
+    Ec,
+    Hybrid,
+}
+
 #[derive(Clone, Copy)]
 pub struct KexAlgorithm {
     name: &'static str,
-    /// Generate an ephemeral key for the exchange.
-    pub generate_secret: fn(random: &mut (dyn SshRng + Send + Sync)) -> KeyExchangeSecret,
+    pub algorithm_type: KexAlgorithmType,
+    /// Do the key exchange for the server side, receiving the client public key.
+    pub key_exchange_server: fn(
+        random: &mut (dyn SshRng + Send + Sync),
+        client_pubkey_bytes: &[u8],
+    ) -> Result<ServerKeyExchangeResponse>,
 }
 impl AlgorithmName for KexAlgorithm {
     fn name(&self) -> &'static str {
@@ -45,17 +63,17 @@ impl AlgorithmName for KexAlgorithm {
     }
 }
 
-pub struct KeyExchangeSecret {
+pub struct ServerKeyExchangeResponse {
     /// Q_x
-    pub pubkey: Vec<u8>,
-    /// Does the exchange, returning the shared secret K.
-    pub exchange: Box<dyn FnOnce(&[u8]) -> Result<SharedSecret> + Send + Sync>,
+    pub reply: Vec<u8>,
+    pub shared_secret: SharedSecret,
 }
 
 pub fn kex_algorithm_by_name(name: &str) -> Option<KexAlgorithm> {
     match name {
         "curve25519-sha256" => Some(KEX_CURVE_25519_SHA256),
         "ecdh-sha2-nistp256" => Some(KEX_ECDH_SHA2_NISTP256),
+        "mlkem768x25519-sha256" => Some(KEX_MLKEM768_X25519_SHA256),
         _ => None,
     }
 }
@@ -63,56 +81,110 @@ pub fn kex_algorithm_by_name(name: &str) -> Option<KexAlgorithm> {
 /// <https://datatracker.ietf.org/doc/html/rfc8731>
 pub const KEX_CURVE_25519_SHA256: KexAlgorithm = KexAlgorithm {
     name: "curve25519-sha256",
-    generate_secret: |rng| {
+    algorithm_type: KexAlgorithmType::Ec,
+    key_exchange_server: |rng, peer_public_key| {
         let secret =
             x25519_dalek::EphemeralSecret::random_from_rng(&mut crate::SshRngRandAdapter(rng));
         let my_public_key = x25519_dalek::PublicKey::from(&secret);
 
-        KeyExchangeSecret {
-            pubkey: my_public_key.as_bytes().to_vec(),
-            exchange: Box::new(move |peer_public_key| {
-                let Ok(peer_public_key) = <[u8; 32]>::try_from(peer_public_key) else {
-                    return Err(crate::peer_error!(
-                        "invalid x25519 public key length, should be 32, was: {}",
-                        peer_public_key.len()
-                    ));
-                };
-                let peer_public_key = x25519_dalek::PublicKey::from(peer_public_key);
-                let shared_secret = secret.diffie_hellman(&peer_public_key); // K
+        let Ok(peer_public_key) = <[u8; 32]>::try_from(peer_public_key) else {
+            return Err(crate::peer_error!(
+                "invalid x25519 public key length, should be 32, was: {}",
+                peer_public_key.len()
+            ));
+        };
+        let peer_public_key = x25519_dalek::PublicKey::from(peer_public_key);
+        let shared_secret = secret.diffie_hellman(&peer_public_key); // K
 
-                Ok(secrecy::SecretSlice::new(Box::new(
-                    shared_secret.to_bytes(),
-                )))
-            }),
-        }
+        Ok(ServerKeyExchangeResponse {
+            reply: my_public_key.as_bytes().to_vec(),
+            shared_secret: SharedSecret {
+                bytes: secrecy::SecretSlice::new(Box::new(shared_secret.to_bytes())),
+                kex_alg_type: KEX_CURVE_25519_SHA256.algorithm_type,
+            },
+        })
     },
 };
 /// <https://datatracker.ietf.org/doc/html/rfc5656>
 pub const KEX_ECDH_SHA2_NISTP256: KexAlgorithm = KexAlgorithm {
     name: "ecdh-sha2-nistp256",
-    generate_secret: |rng| {
+    algorithm_type: KexAlgorithmType::Ec,
+    key_exchange_server: |rng, peer_public_key| {
         let secret =
             p256::ecdh::EphemeralSecret::generate_from_rng(&mut crate::SshRngRandAdapter(rng));
         let my_public_key = p256::Sec1Point::from(secret.public_key());
 
-        KeyExchangeSecret {
-            pubkey: my_public_key.as_bytes().to_vec(),
-            exchange: Box::new(move |peer_public_key| {
-                let peer_public_key =
-                    p256::PublicKey::from_sec1_bytes(peer_public_key).map_err(|_| {
-                        crate::peer_error!(
-                            "invalid p256 public key length: {}",
-                            peer_public_key.len()
-                        )
-                    })?;
+        let peer_public_key = p256::PublicKey::from_sec1_bytes(peer_public_key).map_err(|_| {
+            crate::peer_error!("invalid p256 public key length: {}", peer_public_key.len())
+        })?;
 
-                let shared_secret = secret.diffie_hellman(&peer_public_key); // K
+        let shared_secret = secret.diffie_hellman(&peer_public_key); // K
 
-                Ok(secrecy::SecretSlice::new(
+        Ok(ServerKeyExchangeResponse {
+            reply: my_public_key.as_bytes().to_vec(),
+            shared_secret: SharedSecret {
+                bytes: secrecy::SecretSlice::new(
                     shared_secret.raw_secret_bytes().to_vec().into_boxed_slice(),
-                ))
-            }),
+                ),
+                kex_alg_type: KEX_ECDH_SHA2_NISTP256.algorithm_type,
+            },
+        })
+    },
+};
+
+pub const KEX_MLKEM768_X25519_SHA256: KexAlgorithm = KexAlgorithm {
+    name: "mlkem768x25519-sha256",
+    algorithm_type: KexAlgorithmType::Hybrid,
+    key_exchange_server: |rng, c_init| {
+        if c_init.len() != MLKEM_KEY_SIZE + 32 {
+            return Err(crate::peer_error!(
+                "invalid C_INIT length: {}",
+                c_init.len()
+            ));
         }
+
+        const MLKEM_KEY_SIZE: usize = <ml_kem::EncapsulationKey768 as KeySizeUser>::KeySize::USIZE;
+
+        let (peer_pq_public_key /* c_pki2 */, peer_classical_public_key /*c_pk1 */) =
+            c_init.split_at(MLKEM_KEY_SIZE);
+
+        let peer_pq_public_key =
+            ml_kem::EncapsulationKey768::new(peer_pq_public_key.try_into().unwrap())
+                .map_err(|err| crate::peer_error!("invalid encapsulation key: {err}"))?;
+
+        let Ok(peer_classical_public_key) = <[u8; 32]>::try_from(peer_classical_public_key) else {
+            return Err(crate::peer_error!(
+                "invalid x25519 public key length, should be 32, was: {}",
+                peer_classical_public_key.len()
+            ));
+        };
+        let peer_classical_public_key = x25519_dalek::PublicKey::from(peer_classical_public_key);
+
+        let classical_private_key =
+            x25519_dalek::EphemeralSecret::random_from_rng(&mut crate::SshRngRandAdapter(rng));
+        let classic_public_key /* S_PKI1 */ = x25519_dalek::PublicKey::from(&classical_private_key);
+
+        let k_cl = classical_private_key.diffie_hellman(&peer_classical_public_key);
+
+        let (pq_ciphertext, k_pq) =
+            peer_pq_public_key.encapsulate_with_rng(&mut crate::SshRngRandAdapter(rng));
+
+        let mut k = sha2::Sha256::new();
+        k.update(k_pq);
+        k.update(k_cl);
+        let k = k.finalize();
+
+        let mut reply = vec![];
+        reply.extend_from_slice(&pq_ciphertext);
+        reply.extend_from_slice(classic_public_key.as_bytes());
+
+        Ok(ServerKeyExchangeResponse {
+            reply,
+            shared_secret: SharedSecret {
+                bytes: secrecy::SecretSlice::new(k.to_vec().into_boxed_slice()),
+                kex_alg_type: KEX_MLKEM768_X25519_SHA256.algorithm_type,
+            },
+        })
     },
 };
 
@@ -279,7 +351,11 @@ impl SupportedAlgorithms {
 
         Self {
             key_exchange: AlgorithmNegotiation {
-                supported: vec![KEX_CURVE_25519_SHA256, KEX_ECDH_SHA2_NISTP256],
+                supported: vec![
+                    KEX_MLKEM768_X25519_SHA256,
+                    KEX_CURVE_25519_SHA256,
+                    KEX_ECDH_SHA2_NISTP256,
+                ],
             },
             hostkey_sign: AlgorithmNegotiation {
                 supported: supported_host_keys,
@@ -474,7 +550,16 @@ fn derive_key(
 
     for i in 0..(padded_key_size / sha2len) {
         let mut hash = <sha2::Sha256 as sha2::Digest>::new();
-        encode_mpint_for_hash(k.expose_secret(), |data| hash.update(data));
+        if matches!(k.kex_alg_type, KexAlgorithmType::Hybrid) {
+            // RFC10042 encodes K as a string instead of mpint.
+            // <https://www.rfc-editor.org/info/rfc10042/#section-2.5>
+            let secret = k.bytes.expose_secret();
+            hash.update(&u32::to_be_bytes(secret.len() as u32));
+            hash.update(secret);
+        } else {
+            encode_mpint_for_hash(k.bytes.expose_secret(), |data| hash.update(data));
+        }
+
         hash.update(h);
 
         if i == 0 {
@@ -535,7 +620,13 @@ pub fn key_exchange_hash(
     // <https://datatracker.ietf.org/doc/html/rfc5656#section-4>
     hash_string(&mut hash, eph_client_public_key); // Q_C
     hash_string(&mut hash, eph_server_public_key); // Q_S
-    hash_mpint(&mut hash, shared_secret.expose_secret()); // K
+    if matches!(shared_secret.kex_alg_type, KexAlgorithmType::Hybrid) {
+        // RFC10042 encodes K as a string instead of mpint.
+        // <https://www.rfc-editor.org/info/rfc10042/#section-2.5>
+        hash_string(&mut hash, shared_secret.bytes.expose_secret()); // K
+    } else {
+        hash_mpint(&mut hash, shared_secret.bytes.expose_secret()); // K
+    }
 
     let hash = hash.finalize();
     hash.into()

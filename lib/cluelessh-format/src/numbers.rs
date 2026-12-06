@@ -45,8 +45,10 @@ consts! {
     // 30 to 49 Key exchange method specific (numbers can be reused for different authentication methods)
     const SSH_MSG_KEXDH_INIT = 30;
     const SSH_MSG_KEX_ECDH_INIT = 30; // Same number
+    const SSH_MSG_KEX_HYBRID_INIT = 30; // Same number
     const SSH_MSG_KEXDH_REPLY = 31;
-    const SSH_MSG_KEX_ECDH_REPLY = 31;
+    const SSH_MSG_KEX_ECDH_REPLY = 31; // Same number
+    const SSH_MSG_KEX_HYBRID_REPLY = 31; // Same number
 
     // -----
     // User authentication protocol:

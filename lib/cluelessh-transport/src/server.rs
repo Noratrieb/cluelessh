@@ -1,8 +1,8 @@
 use std::{collections::VecDeque, mem::take};
 
 use crate::crypto::{
-    self, AlgorithmName, EncryptionAlgorithm, HostKeySigningAlgorithm, KexAlgorithm, SharedSecret,
-    SupportedAlgorithms,
+    self, AlgorithmName, EncryptionAlgorithm, HostKeySigningAlgorithm, KexAlgorithm,
+    KexAlgorithmType, SharedSecret, SupportedAlgorithms,
 };
 use crate::packet::{
     KeyExchangeEcDhInitPacket, KeyExchangeInitPacket, Packet, PacketTransport, ProtocolIdentParser,
@@ -466,9 +466,8 @@ pub fn do_key_exchange(
     private: &PlaintextPrivateKey,
     rng: &mut dyn SshRng,
 ) -> Result<KeyExchangeResponse> {
-    let server_secret = (msg.kex_algorithm.generate_secret)(rng);
-    let server_ephemeral_public_key = server_secret.pubkey;
-    let shared_secret = (server_secret.exchange)(&msg.eph_client_public_key)?;
+    let kex_result = (msg.kex_algorithm.key_exchange_server)(rng, &msg.eph_client_public_key)?;
+    let server_ephemeral_public_key = kex_result.reply;
     let pub_hostkey = msg.server_host_key_algorithm.public_key();
 
     let hash = crypto::key_exchange_hash(
@@ -479,13 +478,13 @@ pub fn do_key_exchange(
         &pub_hostkey.to_wire_encoding(),
         &msg.eph_client_public_key,
         &server_ephemeral_public_key,
-        &shared_secret,
+        &kex_result.shared_secret,
     );
 
     Ok(KeyExchangeResponse {
         hash: SessionId(hash),
         server_ephemeral_public_key,
-        shared_secret,
+        shared_secret: kex_result.shared_secret,
         signature: private.private_key.sign(&hash),
     })
 }

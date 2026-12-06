@@ -15,6 +15,7 @@ use cluelessh_keys::public::PublicKey;
 use cluelessh_keys::signature::Signature;
 use cluelessh_protocol::auth::VerifySignature;
 use cluelessh_transport::crypto::AlgorithmName;
+use cluelessh_transport::crypto::KexAlgorithmType;
 use cluelessh_transport::SessionId;
 use eyre::bail;
 use eyre::ensure;
@@ -38,6 +39,7 @@ use tokio::process::Child;
 use tokio::process::Command;
 use tracing::debug;
 use tracing::trace;
+use tracing::warn;
 use users::os::unix::UserExt;
 use users::User;
 use zeroize::Zeroizing;
@@ -120,7 +122,8 @@ impl secrecy::SerializableSecret for SerializableSharedSecret {}
 pub struct KeyExchangeResponse {
     pub hash: SessionId,
     pub server_ephemeral_public_key: Vec<u8>,
-    pub shared_secret: secrecy::SecretBox<SerializableSharedSecret>,
+    pub shared_secret_bytes: secrecy::SecretBox<SerializableSharedSecret>,
+    pub shared_secret_kex_algorithm_type: KexAlgorithmType,
     pub signature: Signature,
 }
 
@@ -229,21 +232,27 @@ impl Server {
                     kex_algorithm,
                 };
 
-                let Ok(resp) = cluelessh_transport::server::do_key_exchange(
+                let resp = match cluelessh_transport::server::do_key_exchange(
                     req,
                     private,
                     &mut cluelessh_protocol::OsRng,
-                ) else {
-                    self.respond_err("key exchange failed".to_owned()).await?;
-                    return Ok(());
+                ) {
+                    Ok(resp) => resp,
+                    Err(err) => {
+                        warn!(?err, "key exchange failed");
+                        // TODO: Propagate SshStatus through RPC
+                        self.respond_err("key exchange failed".to_owned()).await?;
+                        return Ok(());
+                    }
                 };
 
                 let resp = KeyExchangeResponse {
                     hash: resp.hash,
                     server_ephemeral_public_key: resp.server_ephemeral_public_key,
-                    shared_secret: SecretBox::new(Box::new(SerializableSharedSecret(
-                        resp.shared_secret.expose_secret().to_vec(),
+                    shared_secret_bytes: SecretBox::new(Box::new(SerializableSharedSecret(
+                        resp.shared_secret.bytes.expose_secret().to_vec(),
                     ))),
+                    shared_secret_kex_algorithm_type: resp.shared_secret.kex_alg_type,
                     signature: resp.signature,
                 };
 
@@ -488,13 +497,16 @@ impl Client {
         Ok(cluelessh_transport::server::KeyExchangeResponse {
             hash: resp.hash,
             server_ephemeral_public_key: resp.server_ephemeral_public_key,
-            shared_secret: cluelessh_transport::crypto::SharedSecret::new(
-                resp.shared_secret
-                    .expose_secret()
-                    .0
-                    .clone()
-                    .into_boxed_slice(),
-            ),
+            shared_secret: cluelessh_transport::crypto::SharedSecret {
+                bytes: cluelessh_transport::crypto::SecretSlice::new(
+                    resp.shared_secret_bytes
+                        .expose_secret()
+                        .0
+                        .clone()
+                        .into_boxed_slice(),
+                ),
+                kex_alg_type: resp.shared_secret_kex_algorithm_type,
+            },
             signature: resp.signature,
         })
     }
