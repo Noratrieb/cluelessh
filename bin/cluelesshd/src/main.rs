@@ -41,7 +41,9 @@ fn main() -> eyre::Result<()> {
         Ok(privsep_process) => match privsep_process.as_str() {
             "connection" => {
                 if let Err(err) = connection::connection() {
-                    error!(?err, "Error in connection child process");
+                    eprintln!("Error in connection child process: {err:?}");
+
+                    std::process::exit(1);
                 }
                 Ok(())
             }
@@ -168,6 +170,8 @@ async fn main_process(config: Config) -> Result<()> {
 
     loop {
         let (next_stream, peer_addr) = listener.accept().await?;
+
+        info!("Received connection from {peer_addr}");
 
         let config = config.clone();
         let pub_host_keys = pub_host_keys.clone();
@@ -297,7 +301,8 @@ async fn load_host_key(key_path: &PathBuf, host_keys: &mut HostKeySet) -> Result
     let key = tokio::fs::read_to_string(key_path)
         .await
         .wrap_err("failed to open")?;
-    let key = EncryptedPrivateKeys::parse(key.as_bytes()).wrap_err("failed to parse")?;
+    let key =
+        EncryptedPrivateKeys::parse(key.as_bytes()).wrap_err("failed to parse public part")?;
 
     if key.requires_passphrase() {
         bail!("host key requires a passphrase, which is not allowed");

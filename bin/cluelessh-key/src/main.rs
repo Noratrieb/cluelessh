@@ -60,6 +60,7 @@ enum DebugCommand {
 enum KeyType {
     Ed25519,
     Ecdsa,
+    MlDsa44Ed25519,
 }
 
 impl Display for KeyType {
@@ -67,6 +68,7 @@ impl Display for KeyType {
         match self {
             Self::Ed25519 => f.write_str("ed25519"),
             Self::Ecdsa => f.write_str("ecdsa"),
+            Self::MlDsa44Ed25519 => f.write_str("ssh-mldsa44-ed25519"),
         }
     }
 }
@@ -116,6 +118,7 @@ fn main() -> eyre::Result<()> {
                     key_type: match public_key.key {
                         PublicKey::Ed25519 { .. } => cluelessh_keys::KeyType::Ed25519,
                         PublicKey::EcdsaSha2NistP256 { .. } => cluelessh_keys::KeyType::Ecdsa,
+                        PublicKey::MlDsa44Ed25519 { .. } => cluelessh_keys::KeyType::MlDsa44Ed25519,
                     },
                 },
             );
@@ -133,6 +136,16 @@ fn main() -> eyre::Result<()> {
                 }
                 PublicKey::EcdsaSha2NistP256 { public_key } => {
                     let PrivateKey::EcdsaSha2NistP256 {
+                        public_key: fake_public_key,
+                        ..
+                    } = &mut fake_private_key.private_key
+                    else {
+                        panic!()
+                    };
+                    *fake_public_key = public_key;
+                }
+                PublicKey::MlDsa44Ed25519 { public_key } => {
+                    let PrivateKey::MlDsa44Ed25519 {
                         public_key: fake_public_key,
                         ..
                     } = &mut fake_private_key.private_key
@@ -196,6 +209,20 @@ fn info(id_file: &Path, decrypt: bool, show_private: bool) -> eyre::Result<()> {
                             base64::prelude::BASE64_STANDARD.encode(private_key.to_bytes())
                         )
                     }
+                    PrivateKey::MlDsa44Ed25519 {
+                        private_key,
+                        mldsa_private_key_seed,
+                        ..
+                    } => {
+                        let mut key = vec![];
+                        key.extend_from_slice(&mldsa_private_key_seed.to_seed());
+                        key.extend_from_slice(private_key.1.as_bytes());
+
+                        println!(
+                            "  private key: {}",
+                            base64::prelude::BASE64_STANDARD.encode(key)
+                        )
+                    }
                 }
             }
         }
@@ -211,6 +238,7 @@ fn generate(type_: KeyType, comment: String, path: &Path) -> eyre::Result<()> {
     let type_ = match type_ {
         KeyType::Ed25519 => cluelessh_keys::KeyType::Ed25519,
         KeyType::Ecdsa => cluelessh_keys::KeyType::Ecdsa,
+        KeyType::MlDsa44Ed25519 => cluelessh_keys::KeyType::MlDsa44Ed25519,
     };
 
     let passphrase = rpassword::prompt_password("Enter passphrase (empty for no passphrase): ")?;

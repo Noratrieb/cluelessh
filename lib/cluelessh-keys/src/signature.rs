@@ -1,4 +1,6 @@
 use cluelessh_format::{ParseError, Reader, Writer};
+use ml_dsa::{MlDsa44, Signer};
+use sha2::Digest;
 
 use crate::{private::PrivateKey, public::PublicKey};
 
@@ -17,10 +19,17 @@ pub fn signature_data(session_id: [u8; 32], username: &str, pubkey: &PublicKey) 
     s.finish()
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum Signature {
-    Ed25519 { signature: ed25519_dalek::Signature },
-    EcdsaSha2NistP256 { signature: p256::ecdsa::Signature },
+    Ed25519 {
+        signature: ed25519_dalek::Signature,
+    },
+    EcdsaSha2NistP256 {
+        signature: p256::ecdsa::Signature,
+    },
+    Mldsa44Ed25519 {
+        signature: (ml_dsa::Signature<MlDsa44>, ed25519_dalek::Signature),
+    },
 }
 
 impl Signature {
@@ -58,6 +67,38 @@ impl Signature {
 
                 Self::EcdsaSha2NistP256 { signature }
             }
+            crate::SSH_MLDSA44_ED25519_NAME => {
+                // <https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs/#section-4.2.2.1>
+
+                const MLDSA_SIG_SIZE: usize = 2420;
+                const ED25519_SIG_SIZE: usize = 64;
+
+                let signatures = sig.string()?;
+
+                if signatures.len() != MLDSA_SIG_SIZE + ED25519_SIG_SIZE {
+                    return Err(ParseError(format!(
+                        "invalid signature size: {}",
+                        signatures.len()
+                    )));
+                }
+
+                let (mldsa_sig, ed25519_sig) = signatures.split_at(MLDSA_SIG_SIZE);
+
+                let mldsa_sig = ml_dsa::Signature::decode(
+                    mldsa_sig
+                        .try_into()
+                        .map_err(|_| ParseError(format!("invalid ML-DSA signature length")))?,
+                )
+                .ok_or_else(|| ParseError(format!("invalid ML-DSA signature format")))?;
+
+                let ed25519_sig = ed25519_sig
+                    .try_into()
+                    .map_err(|_| ParseError(format!("invalid ed25519 signature length")))?;
+
+                Self::Mldsa44Ed25519 {
+                    signature: (mldsa_sig, ed25519_sig),
+                }
+            }
             _ => {
                 return Err(ParseError(format!(
                     "unsupported signature algorithm: {algorithm_name}"
@@ -85,6 +126,10 @@ impl Signature {
                 signature_blob.mpint(p256::U256::from(s.as_ref()));
                 data.string(signature_blob.finish());
             }
+            Self::Mldsa44Ed25519 { signature } => {
+                // <https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs/#section-4.2.2.1>
+                data.multipart_string(&[signature.0.encode().as_slice(), &signature.1.to_bytes()]);
+            }
         }
         data.finish()
     }
@@ -93,6 +138,7 @@ impl Signature {
         match self {
             Self::Ed25519 { .. } => "ssh-ed25519",
             Self::EcdsaSha2NistP256 { .. } => "ecdsa-sha2-nistp256",
+            Self::Mldsa44Ed25519 { .. } => crate::SSH_MLDSA44_ED25519_NAME,
         }
     }
 }
@@ -137,19 +183,40 @@ impl<'de> serde::Deserialize<'de> for Signature {
 }
 
 impl PrivateKey {
-    pub fn sign(&self, data: &[u8]) -> Signature {
+    pub fn sign(&self, message: &[u8]) -> Signature {
         match self {
             Self::Ed25519 { private_key, .. } => {
                 use ed25519_dalek::Signer;
 
-                let sig = private_key.sign(data);
+                let sig = private_key.sign(message);
                 Signature::Ed25519 { signature: sig }
             }
             Self::EcdsaSha2NistP256 { private_key, .. } => {
                 use p256::ecdsa::signature::Signer;
 
-                let sig = private_key.sign(data);
+                let sig = private_key.sign(message);
                 Signature::EcdsaSha2NistP256 { signature: sig }
+            }
+            Self::MlDsa44Ed25519 { private_key, .. } => {
+                // https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs/#section-4.2.2
+                const LABEL: &[u8] = b"COMPSIG-MLDSA44-Ed25519-SHA512";
+
+                let mut sign_msg = vec![];
+                sign_msg.extend_from_slice(b"CompositeAlgorithmSignatures2025");
+                sign_msg.extend_from_slice(LABEL);
+                sign_msg.extend_from_slice(&[0]); // Context
+                let mut original_m_digest = sha2::Sha512::new();
+                original_m_digest.update(message);
+                sign_msg.extend_from_slice(&original_m_digest.finalize());
+
+                // TODO: Use sign_digest for better perf
+
+                let mldsa_sig = private_key.0.sign_deterministic(&sign_msg, LABEL).unwrap();
+                let ed25519_sig = private_key.1.sign(&sign_msg);
+
+                Signature::Mldsa44Ed25519 {
+                    signature: (mldsa_sig, ed25519_sig),
+                }
             }
         }
     }

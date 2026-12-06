@@ -363,10 +363,12 @@ dependencies = [
  "cluelessh-format",
  "ctr",
  "ed25519-dalek",
+ "ml-dsa",
  "p256",
  "pem",
  "rand",
  "serde",
+ "sha2",
  "thiserror",
 ]
 
@@ -1046,6 +1048,22 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ml-dsa"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6f6d49c3f3f0e10e18ca975ffda66f8da0ec36521c1d911adcbc521bf0743f5c"
+dependencies = [
+ "const-oid",
+ "crypto-common",
+ "ctutils",
+ "hybrid-array",
+ "module-lattice",
+ "pkcs8",
+ "shake",
+ "signature",
 ]
 
 [[package]]

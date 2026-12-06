@@ -102,7 +102,7 @@ impl<'a> Reader<'a> {
     pub fn utf8_string(&mut self) -> Result<&'a str> {
         let s = self.string()?;
         let Ok(s) = str::from_utf8(s) else {
-            return Err(ParseError(format!("name-list is invalid UTF-8")));
+            return Err(ParseError(format!("string is invalid UTF-8")));
         };
         Ok(s)
     }
@@ -158,6 +158,14 @@ impl Writer {
         let data = data.as_ref();
         self.u32(data.len() as u32);
         self.raw(data);
+    }
+
+    pub fn multipart_string(&mut self, data: &[impl AsRef<[u8]>]) {
+        let len: usize = data.iter().map(|v| v.as_ref().len()).sum();
+        self.u32(len as u32);
+        for v in data {
+            self.raw(v.as_ref())
+        }
     }
 
     pub fn bool(&mut self, v: bool) {

@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use aes::cipher::{KeySizeUser, StreamCipher};
 use cluelessh_format::{Reader, Writer};
+use ml_dsa::Keypair;
 use p256::elliptic_curve::Generate;
 use rand::rand_core::UnwrapErr;
 
@@ -146,6 +147,7 @@ impl Kdf {
 pub enum KeyType {
     Ed25519,
     Ecdsa,
+    MlDsa44Ed25519,
 }
 
 pub struct KeyGenerationParams {
@@ -155,7 +157,8 @@ pub struct KeyGenerationParams {
 pub(crate) fn generate_private_key(params: KeyGenerationParams) -> PrivateKey {
     match params.key_type {
         KeyType::Ed25519 => {
-            let private_key = ed25519_dalek::SigningKey::generate(&mut UnwrapErr(rand::rngs::SysRng));
+            let private_key =
+                ed25519_dalek::SigningKey::generate(&mut UnwrapErr(rand::rngs::SysRng));
 
             PrivateKey::Ed25519 {
                 public_key: private_key.verifying_key(),
@@ -168,6 +171,23 @@ pub(crate) fn generate_private_key(params: KeyGenerationParams) -> PrivateKey {
             PrivateKey::EcdsaSha2NistP256 {
                 public_key: *private_key.verifying_key(),
                 private_key,
+            }
+        }
+        KeyType::MlDsa44Ed25519 => {
+            let mldsa_private_key = ml_dsa::SigningKey::generate();
+            let ed25519_private_key =
+                ed25519_dalek::SigningKey::generate(&mut UnwrapErr(rand::rngs::SysRng));
+
+            PrivateKey::MlDsa44Ed25519 {
+                public_key: (
+                    mldsa_private_key.verifying_key(),
+                    ed25519_private_key.verifying_key(),
+                ),
+                private_key: (
+                    ml_dsa::ExpandedSigningKey::from_seed(&mldsa_private_key.to_seed()),
+                    ed25519_private_key,
+                ),
+                mldsa_private_key_seed: mldsa_private_key,
             }
         }
     }

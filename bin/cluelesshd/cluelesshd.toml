@@ -1,4 +1,4 @@
-log_level = "trace"
+log_level = "debug"
 
 
 [subsystem.sftp]
@@ -13,7 +13,8 @@ port = 2223
 [auth]
 host_keys = [
     # "/etc/ssh/ssh_host_ed25519_key",
-    "./test_ed25519_key"
+    #"./test_ed25519_key",
+    "./test_mldsa44_ed25519",
 ]
 password_login = false
 banner = "welcome to my server!!!\r\ni hope you enjoy your stay.\r\n"

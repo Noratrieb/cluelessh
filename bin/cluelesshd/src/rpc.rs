@@ -95,7 +95,7 @@ impl Debug for KeyExchangeRequest {
             .field("server_ident", &"[...]")
             .field("client_kexinit", &"[...]")
             .field("server_kexinit", &"[...]")
-            .field("eph_client_public_key", &self.eph_client_public_key)
+            .field("eph_client_public_key", &"[...]")
             .field("server_host_key", &self.server_host_key)
             .field("kex_algorithm", &self.kex_algorithm)
             .finish()
@@ -617,7 +617,7 @@ impl Client {
     }
 }
 
-const MAX_DATA_SIZE: usize = 4048;
+const MAX_DATA_SIZE: usize = 8192;
 
 async fn send_with_fds(socket: &UnixDatagram, data: &[u8], fds: &[BorrowedFd<'_>]) -> Result<()> {
     ensure!(

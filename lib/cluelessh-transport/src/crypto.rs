@@ -2,7 +2,7 @@ pub mod encrypt;
 
 use aes_gcm::aead::Generate;
 use cluelessh_keys::{public::PublicKey, signature::Signature};
-use ml_kem::{array::typenum::Unsigned, Encapsulate, Kem, KeySizeUser};
+use ml_kem::{array::typenum::Unsigned, Encapsulate, KeySizeUser};
 use p256::ecdsa::signature::Verifier;
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
