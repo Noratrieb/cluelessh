@@ -3,7 +3,7 @@ pub mod crypto;
 pub mod packet;
 pub mod server;
 
-use std::fmt::Debug;
+use std::{convert::Infallible, fmt::Debug};
 
 use cluelessh_format::ParseError;
 pub use packet::Msg;
@@ -47,7 +47,7 @@ pub trait SshRng: Send + Sync {
 }
 struct SshRngRandAdapter<'a>(&'a mut dyn SshRng);
 impl rand_core::TryRng for SshRngRandAdapter<'_> {
-    type Error = !;
+    type Error = Infallible;
     fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
         rand_core::utils::next_word_via_fill(self)
     }
