@@ -4,6 +4,7 @@ pub mod host_keys;
 pub mod private;
 pub mod public;
 pub mod signature;
+mod util;
 
 // TODO: good typed error messages so the user knows what's going on
 

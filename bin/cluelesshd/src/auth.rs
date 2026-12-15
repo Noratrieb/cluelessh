@@ -97,7 +97,7 @@ pub async fn verify_signature(auth: VerifySignature) -> eyre::Result<Option<User
 pub async fn check_pubkey(user: String, public_key: PublicKey) -> eyre::Result<bool> {
     let result = UserPublicKey::for_user_and_key(user.clone(), &public_key).await;
 
-    debug!(%user, err = ?result.as_ref().err(), "Attempting publickey check");
+    debug!(%user, err = ?result.as_ref().err(), key = ?result.as_ref().ok().map(|x| &x.key), "Attempting publickey check");
 
     match result {
         Ok(_) => Ok(true),

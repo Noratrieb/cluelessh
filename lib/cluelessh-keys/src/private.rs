@@ -1,11 +1,11 @@
 use std::fmt::Debug;
 
 use crate::crypto::{self, Cipher, Kdf};
-use cluelessh_format::{ParseError, Reader, Writer};
+use cluelessh_format::{Reader, Writer};
 use ml_dsa::MlDsa44;
 
 use crate::public::PublicKey;
-use crate::KeyGenerationParams;
+use crate::{util, KeyGenerationParams};
 
 pub struct EncryptedPrivateKeys {
     pub public_keys: Vec<PublicKey>,
@@ -252,15 +252,9 @@ impl EncryptedPrivateKeys {
                     }
 
                     const MLDSA_PUBLIC_KEY_LEN: usize = 1312;
-                    let redudant_public_key = p.string()?;
-                    if redudant_public_key.len() != MLDSA_PUBLIC_KEY_LEN + 32 {
-                        return Err(ParseError(format!(
-                            "invalid public key length: {}",
-                            redudant_public_key.len()
-                        )));
-                    }
+
                     let (public_key_mldsa, public_key_ed25519) =
-                        redudant_public_key.split_at(MLDSA_PUBLIC_KEY_LEN);
+                        util::decode_paired::<MLDSA_PUBLIC_KEY_LEN, 32>(&p.string()?)?;
 
                     if public_key.0.encode().as_slice() != public_key_mldsa {
                         return Err(cluelessh_format::ParseError(format!("public key mismatch")));
@@ -270,30 +264,18 @@ impl EncryptedPrivateKeys {
                     }
 
                     // <https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs/#section-4.1.1.2>
-                    let private_key = p.string()?;
-                    if private_key.len() != 32 + 32 {
-                        return Err(ParseError(format!(
-                            "invalid private key length: {}",
-                            private_key.len()
-                        )));
-                    }
 
-                    let (private_key_mldsa, private_key_ed25519) = private_key.split_at(32);
-
-                    let private_key_mldsa_bytes = private_key_mldsa.try_into().map_err(|_| {
-                        cluelessh_format::ParseError(format!("invalid ed25519 key format"))
-                    })?;
-                    let private_key_mldsa =
-                        ml_dsa::ExpandedSigningKey::<MlDsa44>::from_seed(private_key_mldsa_bytes);
+                    let (private_key_mldsa_bytes, private_key_ed25519) =
+                        util::decode_paired::<32, 32>(p.string()?)?;
+                    let private_key_mldsa = ml_dsa::ExpandedSigningKey::<MlDsa44>::from_seed(
+                        private_key_mldsa_bytes.into(),
+                    );
                     let mldsa_private_key_seed =
-                        ml_dsa::SigningKey::<MlDsa44>::from_seed(private_key_mldsa_bytes);
-                    let private_key_ed25519 = private_key_ed25519.try_into().map_err(|_| {
-                        cluelessh_format::ParseError(format!("invalid ed25519 key format"))
-                    })?;
+                        ml_dsa::SigningKey::<MlDsa44>::from_seed(private_key_mldsa_bytes.into());
 
                     PrivateKey::MlDsa44Ed25519 {
                         public_key: public_key.clone(),
-                        private_key: (private_key_mldsa, private_key_ed25519),
+                        private_key: (private_key_mldsa, private_key_ed25519.into()),
                         mldsa_private_key_seed,
                     }
                 }

@@ -12,7 +12,7 @@ use base64::Engine;
 use cluelessh_format::{ParseError, Reader, Writer};
 use ml_dsa::MlDsa44;
 
-use crate::signature::Signature;
+use crate::{signature::Signature, util};
 
 #[derive(Clone, PartialEq)]
 pub enum PublicKey {
@@ -103,25 +103,13 @@ impl PublicKey {
 
                     const MLDSA_LEN: usize = 1312;
 
-                    let key = p.string()?;
-                    if key.len() != MLDSA_LEN + 32 {
-                        return Err(ParseError(format!(
-                            "invalid public key length: {}",
-                            key.len()
-                        )));
-                    }
-
-                    let (mldsa_key, ed25519_key) = key.split_at(MLDSA_LEN);
+                    let (mldsa_key, ed25519_key) = util::decode_paired::<MLDSA_LEN, 32>(p.string()?)?;
 
                     let mldsa_key =
-                        ml_dsa::VerifyingKey::decode(mldsa_key.try_into().map_err(|err| {
-                            ParseError(format!("invalid ML-DSA key length {err}"))
-                        })?);
+                        ml_dsa::VerifyingKey::decode(mldsa_key.into());
 
                     let ed25519_key =
-                        ed25519_dalek::VerifyingKey::from_bytes(ed25519_key.try_into().map_err(
-                            |err| ParseError(format!("invalid ed25519 key length {err}")),
-                        )?)
+                        ed25519_dalek::VerifyingKey::from_bytes(ed25519_key)
                         .map_err(|_| ParseError(format!("invalid ed25519 public key")))?;
 
                     Self::MlDsa44Ed25519 {
@@ -161,23 +149,6 @@ impl PublicKey {
             Self::Ed25519 { .. } => "ssh-ed25519",
             Self::EcdsaSha2NistP256 { .. } => "ecdsa-sha2-nistp256",
             Self::MlDsa44Ed25519 { .. } => crate::SSH_MLDSA44_ED25519_NAME,
-        }
-    }
-
-    pub fn verify_signature(&self, data: &[u8], signature: &Signature) -> bool {
-        match self {
-            PublicKey::Ed25519 { public_key } => match signature {
-                Signature::Ed25519 { signature } => {
-                    public_key.verify_strict(data, &signature).is_ok()
-                }
-                _ => false,
-            },
-            PublicKey::EcdsaSha2NistP256 { .. } => {
-                todo!("ecdsa-sha2-nistp256 signature verification")
-            }
-            PublicKey::MlDsa44Ed25519 { .. } => {
-                todo!("ssh-mldsa44-ed25519 signature verification")
-            }
         }
     }
 }
