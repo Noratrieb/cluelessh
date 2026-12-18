@@ -262,7 +262,7 @@ impl Server {
                 user,
                 pubkey: public_key,
             } => {
-                let is_ok = crate::auth::check_pubkey(&self.config, user, public_key)
+                let is_ok = crate::auth::check_pubkey(user, public_key)
                     .await
                     .map_err(|err| err.to_string());
 
@@ -278,15 +278,12 @@ impl Server {
                     self.respond_err("user already authenticated".to_owned())
                         .await?;
                 }
-                let is_ok = crate::auth::verify_signature(
-                    &self.config,
-                    VerifySignature {
-                        user,
-                        session_id,
-                        public_key,
-                        signature,
-                    },
-                )
+                let is_ok = crate::auth::verify_signature(VerifySignature {
+                    user,
+                    session_id,
+                    public_key,
+                    signature,
+                })
                 .await
                 .map_err(|err| err.to_string())
                 .map(|user| match user {

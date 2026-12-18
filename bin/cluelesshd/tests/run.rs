@@ -11,6 +11,7 @@ use cluelessh_keys::{
     private::{KeyEncryptionParams, PlaintextPrivateKey},
     public::PublicKey,
 };
+use users::os::unix::UserExt;
 
 struct TestDirectory {
     #[allow(dead_code)]
@@ -19,6 +20,7 @@ struct TestDirectory {
     host_key: PublicKey,
     server_data: PathBuf,
     user_home: PathBuf,
+    user_ssh: PathBuf,
 }
 impl TestDirectory {
     fn new() -> Self {
@@ -79,8 +81,7 @@ impl TestDirectory {
 
         std::fs::write(
             server_data.join("cluelesshd.toml"),
-            format!(
-                r#"
+            r#"
 log_level = "warn"
 
 [net]
@@ -94,12 +95,7 @@ host_keys = [
 password_login = false
 [security]
 experimental_seccomp = false
-
-[insecure_test]
-override_home = "{}"
         "#,
-                user_home.display()
-            ),
         )
         .unwrap();
 
@@ -109,6 +105,7 @@ override_home = "{}"
             host_key: host_key.private_key.public_key(),
             server_data,
             user_home,
+            user_ssh,
         }
     }
 }
@@ -149,6 +146,15 @@ impl CluelesshdProcess {
             .arg("--unshare-all")
             .arg("--share-net")
             .args(["--ro-bind", "/", "/"])
+            .args([
+                Path::new("--ro-bind"),
+                dir.user_ssh.as_ref(),
+                users::get_user_by_uid(users::get_current_uid())
+                    .unwrap()
+                    .home_dir()
+                    .join(".ssh")
+                    .as_ref(),
+            ])
             .args(["--proc", "/proc"])
             .args(["--dev", "/dev"])
             .arg(Path::new(target_dir).join("debug").join("cluelesshd"))
