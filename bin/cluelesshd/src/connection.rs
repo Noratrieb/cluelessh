@@ -64,7 +64,11 @@ async fn connection_inner(state: SerializedConnectionState) -> Result<()> {
     let rpc_client4 = rpc_client1.clone();
 
     let auth_verify = ServerAuth {
-        verify_password: config.auth.password_login.then(|| todo!("password login")),
+        verify_password: if config.auth.password_login {
+            Some(Arc::new(move |_| Box::pin(async move { Ok(false) })))
+        } else {
+            None
+        },
         verify_signature: Some(Arc::new(move |msg| {
             let rpc_client = rpc_client1.clone();
             Box::pin(async move {
