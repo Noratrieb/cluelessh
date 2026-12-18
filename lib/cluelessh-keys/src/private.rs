@@ -110,7 +110,12 @@ impl EncryptedPrivateKeys {
     pub fn to_bytes_armored(&self) -> String {
         let content = self.to_bytes();
         let pem = pem::Pem::new("OPENSSH PRIVATE KEY", content);
-        pem::encode(&pem)
+        pem::encode_config(
+            &pem,
+            pem::EncodeConfig::new()
+                .set_line_wrap(70)
+                .set_line_ending(pem::LineEnding::LF), // OpenSSH only accepts LF
+        )
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
@@ -377,10 +382,7 @@ impl PlaintextPrivateKey {
                 // <https://datatracker.ietf.org/doc/html/draft-miller-ssh-agent#name-eddsa-keys>
                 enc.string(b"ssh-ed25519");
                 enc.string(public_key);
-                let combined = private_key.as_bytes().len() + public_key.as_bytes().len();
-                enc.u32(combined as u32);
-                enc.raw(private_key.as_bytes());
-                enc.raw(public_key.as_bytes());
+                enc.multipart_string(&[private_key.to_bytes(), public_key.to_bytes()]);
             }
             PrivateKey::EcdsaSha2NistP256 {
                 public_key,

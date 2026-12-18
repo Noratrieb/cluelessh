@@ -35,6 +35,12 @@ libc = "0.2.191"
 seccompiler = "0.5.0"
 secrecy = { version = "0.10.3", features = ["serde"] }
 zeroize = "1.9.2"
+sd-notify = "0.5.0"
+
+[dev-dependencies]
+serde_json = "1.0.157"
+tempfile = "3.27.0"
+xshell = "0.2.7"
 
 [lints]
 workspace = true

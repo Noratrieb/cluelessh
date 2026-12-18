@@ -12,7 +12,7 @@ use base64::Engine;
 use cluelessh_format::{ParseError, Reader, Writer};
 use ml_dsa::MlDsa44;
 
-use crate::{signature::Signature, util};
+use crate::util;
 
 #[derive(Clone, PartialEq)]
 pub enum PublicKey {
@@ -73,51 +73,48 @@ impl PublicKey {
         let mut p = Reader::new(bytes);
         let alg = p.utf8_string()?;
 
-        let k =
-            match alg {
-                "ssh-ed25519" => {
-                    // <https://datatracker.ietf.org/doc/html/rfc8709#name-public-key-format>
-                    let len = p.u32()?;
-                    if len != 32 {
-                        return Err(ParseError(format!("incorrect ed25519 len: {len}")));
-                    }
-                    let public_key = p.array::<32>()?;
-                    let public_key = ed25519_dalek::VerifyingKey::from_bytes(&public_key)
-                        .map_err(|_| ParseError(format!("invalid ed25519 public key")))?;
-                    Self::Ed25519 { public_key }
+        let k = match alg {
+            "ssh-ed25519" => {
+                // <https://datatracker.ietf.org/doc/html/rfc8709#name-public-key-format>
+                let len = p.u32()?;
+                if len != 32 {
+                    return Err(ParseError(format!("incorrect ed25519 len: {len}")));
                 }
-                "ecdsa-sha2-nistp256" => {
-                    // <https://datatracker.ietf.org/doc/html/rfc5656#section-3.1>
-                    let params = p.utf8_string()?;
-                    if params != "nistp256" {
-                        return Err(ParseError(format!("curve parameter mismatch: {params}")));
-                    }
-                    let q = p.string()?;
-                    let public_key = p256::ecdsa::VerifyingKey::from_sec1_bytes(q)
-                        .map_err(|_| ParseError("invalid public key format".to_owned()))?;
-
-                    Self::EcdsaSha2NistP256 { public_key }
+                let public_key = p.array::<32>()?;
+                let public_key = ed25519_dalek::VerifyingKey::from_bytes(&public_key)
+                    .map_err(|_| ParseError(format!("invalid ed25519 public key")))?;
+                Self::Ed25519 { public_key }
+            }
+            "ecdsa-sha2-nistp256" => {
+                // <https://datatracker.ietf.org/doc/html/rfc5656#section-3.1>
+                let params = p.utf8_string()?;
+                if params != "nistp256" {
+                    return Err(ParseError(format!("curve parameter mismatch: {params}")));
                 }
-                crate::SSH_MLDSA44_ED25519_NAME => {
-                    // <https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs/#section-4.1.3>
+                let q = p.string()?;
+                let public_key = p256::ecdsa::VerifyingKey::from_sec1_bytes(q)
+                    .map_err(|_| ParseError("invalid public key format".to_owned()))?;
 
-                    const MLDSA_LEN: usize = 1312;
+                Self::EcdsaSha2NistP256 { public_key }
+            }
+            crate::SSH_MLDSA44_ED25519_NAME => {
+                // <https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs/#section-4.1.3>
 
-                    let (mldsa_key, ed25519_key) = util::decode_paired::<MLDSA_LEN, 32>(p.string()?)?;
+                const MLDSA_LEN: usize = 1312;
 
-                    let mldsa_key =
-                        ml_dsa::VerifyingKey::decode(mldsa_key.into());
+                let (mldsa_key, ed25519_key) = util::decode_paired::<MLDSA_LEN, 32>(p.string()?)?;
 
-                    let ed25519_key =
-                        ed25519_dalek::VerifyingKey::from_bytes(ed25519_key)
-                        .map_err(|_| ParseError(format!("invalid ed25519 public key")))?;
+                let mldsa_key = ml_dsa::VerifyingKey::decode(mldsa_key.into());
 
-                    Self::MlDsa44Ed25519 {
-                        public_key: (mldsa_key, ed25519_key),
-                    }
+                let ed25519_key = ed25519_dalek::VerifyingKey::from_bytes(ed25519_key)
+                    .map_err(|_| ParseError(format!("invalid ed25519 public key")))?;
+
+                Self::MlDsa44Ed25519 {
+                    public_key: (mldsa_key, ed25519_key),
                 }
-                _ => return Err(ParseError(format!("unsupported key type: {alg}"))),
-            };
+            }
+            _ => return Err(ParseError(format!("unsupported key type: {alg}"))),
+        };
         Ok(k)
     }
 

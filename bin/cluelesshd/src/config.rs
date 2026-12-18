@@ -20,6 +20,8 @@ pub struct Config {
     pub security: SecurityConfig,
     #[serde(default)]
     pub subsystem: HashMap<String, SubsystemConfig>,
+    #[cfg(debug_assertions)]
+    pub insecure_test: Option<InsecureTestConfig>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -68,6 +70,13 @@ pub struct SecurityConfig {
 #[serde(deny_unknown_fields)]
 pub struct SubsystemConfig {
     pub path: PathBuf,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg(debug_assertions)]
+pub struct InsecureTestConfig {
+    pub override_home: Option<PathBuf>,
 }
 
 impl Config {

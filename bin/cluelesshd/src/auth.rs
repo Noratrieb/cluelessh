@@ -12,6 +12,8 @@ use eyre::eyre;
 use tracing::debug;
 use users::{os::unix::UserExt, User};
 
+use crate::config::Config;
+
 /// A known-authorized public key for a user.
 pub struct UserPublicKey {
     key: PublicKeyWithComment,
@@ -32,6 +34,7 @@ pub enum AuthError {
 
 impl UserPublicKey {
     pub async fn for_user_and_key(
+        config: &Config,
         user: String,
         provided_key: &PublicKey,
     ) -> Result<Self, AuthError> {
@@ -41,7 +44,20 @@ impl UserPublicKey {
         .await
         .unwrap()?;
 
-        let sshd_dir = user.home_dir().join(".ssh").join("authorized_keys");
+        #[cfg(debug_assertions)]
+        let user_home = if let Some(override_path) = config
+            .insecure_test
+            .as_ref()
+            .and_then(|cfg| cfg.override_home.clone())
+        {
+            override_path
+        } else {
+            user.home_dir().to_owned()
+        };
+        #[cfg(not(debug_assertions))]
+        let user_home = user.home_dir().to_owned();
+
+        let sshd_dir = user_home.join(".ssh").join("authorized_keys");
 
         let file = tokio::fs::read_to_string(sshd_dir)
             .await
@@ -64,8 +80,11 @@ impl UserPublicKey {
     }
 }
 
-pub async fn verify_signature(auth: VerifySignature) -> eyre::Result<Option<User>> {
-    let result = UserPublicKey::for_user_and_key(auth.user.clone(), &auth.public_key).await;
+pub async fn verify_signature(
+    config: &Config,
+    auth: VerifySignature,
+) -> eyre::Result<Option<User>> {
+    let result = UserPublicKey::for_user_and_key(config, auth.user.clone(), &auth.public_key).await;
 
     debug!(user = %auth.user, err = ?result.as_ref().err(), "Attempting publickey signature");
 
@@ -94,8 +113,12 @@ pub async fn verify_signature(auth: VerifySignature) -> eyre::Result<Option<User
     }
 }
 
-pub async fn check_pubkey(user: String, public_key: PublicKey) -> eyre::Result<bool> {
-    let result = UserPublicKey::for_user_and_key(user.clone(), &public_key).await;
+pub async fn check_pubkey(
+    config: &Config,
+    user: String,
+    public_key: PublicKey,
+) -> eyre::Result<bool> {
+    let result = UserPublicKey::for_user_and_key(config, user.clone(), &public_key).await;
 
     debug!(%user, err = ?result.as_ref().err(), key = ?result.as_ref().ok().map(|x| &x.key), "Attempting publickey check");
 

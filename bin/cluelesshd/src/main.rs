@@ -9,7 +9,10 @@ use std::{
     io::{Read, Seek, SeekFrom},
     marker::PhantomData,
     net::SocketAddr,
-    os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd},
+    os::{
+        fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd},
+        unix::net::UnixDatagram,
+    },
     path::PathBuf,
     process::Stdio,
 };
@@ -162,11 +165,18 @@ async fn main_process(config: Config) -> Result<()> {
         .collect::<Vec<_>>();
 
     let addr: SocketAddr = SocketAddr::new(config.net.ip, config.net.port);
-    info!(%addr, "Starting server");
 
     let listener = TcpListener::bind(addr)
         .await
         .wrap_err_with(|| format!("trying to listen on {addr}"))?;
+
+    let addr = listener
+        .local_addr()
+        .wrap_err("getting local address of listener")?;
+    info!(%addr, "Started server");
+
+    let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
+    notify_address(&listener);
 
     loop {
         let (next_stream, peer_addr) = listener.accept().await?;
@@ -325,4 +335,14 @@ fn setup_tracing(config: &Config) {
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(&config.log_level));
 
     tracing_subscriber::fmt().with_env_filter(env_filter).init();
+}
+
+fn notify_address(listener: &TcpListener) {
+    if let Ok(path) = std::env::var("CLUELESSHD_TEST_PORT_SOCKET") {
+        let socket = UnixDatagram::unbound().unwrap();
+        socket.connect(path).unwrap();
+        socket
+            .send(listener.local_addr().unwrap().port().to_string().as_bytes())
+            .unwrap();
+    }
 }

@@ -1,4 +1,5 @@
 use crate::Result;
+#[expect(deprecated)]
 use aes_gcm::{aead::AeadInPlace, KeyInit};
 use chacha20::cipher::{StreamCipher, StreamCipherSeek};
 use subtle::ConstantTimeEq;
@@ -192,6 +193,7 @@ impl<'a> Aes256GcmOpenSsh<'a> {
 
         let encrypted_packet_content = bytes.content_mut();
 
+        #[expect(deprecated)]
         cipher
             .decrypt_in_place_detached(
                 (&*self.nonce).into(),
@@ -215,6 +217,7 @@ impl<'a> Aes256GcmOpenSsh<'a> {
 
         let (aad, plaintext) = bytes.split_at_mut(4);
 
+        #[expect(deprecated)]
         let tag = cipher
             .encrypt_in_place_detached((&*self.nonce).into(), aad, plaintext)
             .unwrap();
