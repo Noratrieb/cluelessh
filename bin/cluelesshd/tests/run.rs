@@ -1,4 +1,5 @@
 use std::{
+    assert_matches,
     fs::{self, File, Permissions},
     io::Write,
     os::unix::{fs::PermissionsExt, net::UnixDatagram},
@@ -280,4 +281,43 @@ fn stderr_pty() {
     .read().unwrap();
 
     assert_eq!(output, "stderr");
+}
+
+#[test]
+fn invalid_key() {
+    let (dir, port, known_hosts) = setup();
+
+    let user_key_path = dir.user_home.join("invalid_other_key");
+
+    let user_key = PlaintextPrivateKey::generate(
+        "invalid_user_key".into(),
+        cluelessh_keys::KeyGenerationParams {
+            key_type: cluelessh_keys::KeyType::Ed25519,
+        },
+    );
+    let mut private_key = File::create(&user_key_path).unwrap();
+    private_key
+        .set_permissions(Permissions::from_mode(0o700))
+        .unwrap();
+    private_key
+        .write_all(
+            user_key
+                .encrypt(KeyEncryptionParams::plaintext())
+                .unwrap()
+                .to_bytes_armored()
+                .as_bytes(),
+        )
+        .unwrap();
+
+    let sh = xshell::Shell::new().unwrap();
+
+    let output = xshell::cmd!(
+        sh,
+        "ssh localhost -p {port} -i {user_key_path} -o UserKnownHostsFile={known_hosts} -oRequestTTY=force true"
+    ).run();
+
+    // we can't do closer matching sadly :(
+    // just hope the test isn't accidentally incorrect
+    // i'd want to match on stderr containing "Permission denied (publickey)"
+    assert_matches!(output, Err(_));
 }
