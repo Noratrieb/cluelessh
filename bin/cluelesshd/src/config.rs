@@ -17,7 +17,6 @@ pub struct Config {
     pub log_level: String,
     pub net: NetConfig,
     pub auth: AuthConfig,
-    pub security: SecurityConfig,
     #[serde(default)]
     pub subsystem: HashMap<String, SubsystemConfig>,
 }
@@ -38,23 +37,6 @@ pub struct AuthConfig {
     #[serde(default = "default_true")]
     pub password_login: bool,
     pub banner: Option<String>,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SecurityConfig {
-    /// A hardcoded uid for an unprivileged user.
-    /// Mostly useful for testing.
-    pub unprivileged_uid: Option<u32>,
-    /// A hardcoded gid for an unprivileged user.
-    /// Mostly useful for testing.
-    pub unprivileged_gid: Option<u32>,
-    /// The username of an unprivileged user.
-    pub unprivileged_user: Option<String>,
-
-    /// Apply experimental seccomp filters.
-    #[serde(default = "default_false")]
-    pub experimental_seccomp: bool,
 }
 
 /// Add arbitrary subsystems.
@@ -103,10 +85,6 @@ fn default_info() -> String {
 
 fn default_true() -> bool {
     true
-}
-
-fn default_false() -> bool {
-    false
 }
 
 fn addr_default() -> IpAddr {

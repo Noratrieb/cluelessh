@@ -93,8 +93,6 @@ host_keys = [
     "ssh_host_ed25519_key",
 ]
 password_login = false
-[security]
-experimental_seccomp = false
         "#,
         )
         .unwrap();

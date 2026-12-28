@@ -10,6 +10,3 @@ host_keys = [
     #"./test_ed25519_key",
     "./test_mldsa44_ed25519",
 ]
-
-[security]
-experimental_seccomp = false

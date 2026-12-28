@@ -449,6 +449,7 @@ dependencies = [
  "cluelessh-transport",
  "eyre",
  "futures",
+ "futures-util",
  "libc",
  "postcard",
  "rustix",

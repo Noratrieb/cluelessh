@@ -6,10 +6,7 @@ use std::{
     task::{Poll, ready},
 };
 
-use crate::{
-    MemFd, PRIVSEP_CONNECTION_RPC_CLIENT_FD, PRIVSEP_CONNECTION_STATE_FD,
-    PRIVSEP_CONNECTION_STREAM_FD, SerializedConnectionState, rpc,
-};
+use crate::{MemFd, SerializedConnectionState, rpc};
 use cluelessh_protocol::{
     ChannelUpdateKind, SshStatus,
     connection::{ChannelKind, ChannelOperationKind, ChannelRequest},
@@ -18,37 +15,59 @@ use cluelessh_tokio::{
     Channel,
     server::{ServerAuth, ServerConnection},
 };
-use eyre::{Result, WrapErr, bail, ensure};
+use eyre::{Result, WrapErr, bail, ensure, eyre};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, unix::AsyncFd},
     net::TcpStream,
     sync::mpsc,
 };
-use tracing::{debug, error, info, info_span, warn};
+use tracing::{Instrument, debug, error, info, info_span, warn};
 
-pub fn connection() -> Result<()> {
-    let mut memfd =
-        unsafe { MemFd::<SerializedConnectionState>::from_raw_fd(PRIVSEP_CONNECTION_STATE_FD) }
-            .wrap_err("failed to open memfd")?;
+#[tokio::main(flavor = "current_thread")]
+pub async fn connection() -> Result<()> {
+    let init_fd = std::env::var("CLUELESSH_INIT_SOCKET_FD")
+        .wrap_err("missing CLUELESSH_INIT_SOCKET_FD var")?
+        .parse::<i32>()
+        .wrap_err("invalid CLUELESSH_INIT_SOCKET_FD var")?;
+
+    // SAFETY: The environment is treated as trusted here, since during normal
+    // operation only the main cluelesshd process starts this.
+    // All other invocations (like by a user) are incorrect and out of scope
+    // of the security model.
+    let init_fd = unsafe { OwnedFd::from_raw_fd(init_fd) };
+    let init_socket =
+        tokio::net::UnixDatagram::from_std(std::os::unix::net::UnixDatagram::from(init_fd))
+            .wrap_err("failed to convert to tokio UnixDatagram")?;
+
+    let (_, fds) = crate::rpc::receive_with_fds::<bool>(&init_socket)
+        .await
+        .wrap_err("failed to receive FDs")?;
+
+    let [state_fd, stream_fd, rpc_client_fd] = fds
+        .try_into()
+        .map_err(|_| eyre!("incorrect amount of FDs received"))?;
+
+    let mut memfd = unsafe { MemFd::<SerializedConnectionState>::from_fd(state_fd) }
+        .wrap_err("failed to open memfd")?;
     let state = memfd.read().wrap_err("failed to read state")?;
 
     crate::setup_tracing(&state.config);
 
     let span = info_span!("connection", addr = %state.peer_addr);
-    let _guard = span.enter();
 
-    crate::sandbox::drop_privileges(&state)?;
-
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?
-        .block_on(connection_inner(state))
+    connection_inner(state, stream_fd, rpc_client_fd)
+        .instrument(span)
+        .await
 }
 
-async fn connection_inner(state: SerializedConnectionState) -> Result<()> {
+async fn connection_inner(
+    state: SerializedConnectionState,
+    stream_fd: OwnedFd,
+    rpc_client: OwnedFd,
+) -> Result<()> {
     let config = state.config;
 
-    let stream = unsafe { std::net::TcpStream::from_raw_fd(PRIVSEP_CONNECTION_STREAM_FD) };
+    let stream = std::net::TcpStream::from(stream_fd);
     let stream = TcpStream::from_std(stream)?;
 
     let host_keys = state.pub_host_keys;
@@ -57,7 +76,6 @@ async fn connection_inner(state: SerializedConnectionState) -> Result<()> {
         server_identification: b"SSH-2.0-ClueleSSH_0.1\r\n".to_vec(),
     };
 
-    let rpc_client = unsafe { OwnedFd::from_raw_fd(PRIVSEP_CONNECTION_RPC_CLIENT_FD) };
     let rpc_client1 = Arc::new(rpc::Client::from_fd(rpc_client)?);
     let rpc_client2 = rpc_client1.clone();
     let rpc_client3 = rpc_client1.clone();

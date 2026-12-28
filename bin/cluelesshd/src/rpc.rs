@@ -637,7 +637,7 @@ impl Client {
 
 const MAX_DATA_SIZE: usize = 8192;
 
-async fn send_with_fds(socket: &UnixDatagram, data: &[u8], fds: &[BorrowedFd<'_>]) -> Result<()> {
+pub async fn send_with_fds(socket: &UnixDatagram, data: &[u8], fds: &[BorrowedFd<'_>]) -> Result<()> {
     ensure!(
         data.len() <= MAX_DATA_SIZE,
         "Trying to send too much data: {} > {MAX_DATA_SIZE}",
@@ -663,7 +663,7 @@ async fn send_with_fds(socket: &UnixDatagram, data: &[u8], fds: &[BorrowedFd<'_>
         .wrap_err("failed to write to socket")
 }
 
-async fn receive_with_fds<R: DeserializeOwned>(socket: &UnixDatagram) -> Result<(R, Vec<OwnedFd>)> {
+pub async fn receive_with_fds<R: DeserializeOwned>(socket: &UnixDatagram) -> Result<(R, Vec<OwnedFd>)> {
     let mut data = Zeroizing::new([0; MAX_DATA_SIZE]);
     let mut space = [MaybeUninit::new(0); rustix::cmsg_space!(ScmRights(3))]; // maximum size
     let mut cmesg_buf = RecvAncillaryBuffer::new(&mut space);
