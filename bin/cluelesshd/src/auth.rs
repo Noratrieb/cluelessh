@@ -10,7 +10,7 @@ use cluelessh_keys::{
 use cluelessh_protocol::auth::VerifySignature;
 use eyre::eyre;
 use tracing::debug;
-use users::{User, os::unix::UserExt};
+use uzers::{User, os::unix::UserExt};
 
 /// A known-authorized public key for a user.
 pub struct UserPublicKey {
@@ -36,7 +36,7 @@ impl UserPublicKey {
         provided_key: &PublicKey,
     ) -> Result<Self, AuthError> {
         let user = tokio::task::spawn_blocking(move || {
-            users::get_user_by_name(&user).ok_or(AuthError::UnknownUser)
+            uzers::get_user_by_name(&user).ok_or(AuthError::UnknownUser)
         })
         .await
         .unwrap()?;
@@ -113,9 +113,9 @@ pub async fn check_pubkey(user: String, public_key: PublicKey) -> eyre::Result<b
 }
 
 #[derive(Clone)]
-pub(crate) struct AuthenticatedUser(users::User);
+pub(crate) struct AuthenticatedUser(uzers::User);
 impl AuthenticatedUser {
-    pub(crate) fn user(&self) -> &users::User {
+    pub(crate) fn user(&self) -> &uzers::User {
         &self.0
     }
 }

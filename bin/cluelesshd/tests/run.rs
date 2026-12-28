@@ -11,7 +11,7 @@ use cluelessh_keys::{
     private::{KeyEncryptionParams, PlaintextPrivateKey},
     public::PublicKey,
 };
-use users::os::unix::UserExt;
+use uzers::os::unix::UserExt;
 
 struct TestDirectory {
     #[allow(dead_code)]
@@ -147,7 +147,7 @@ impl CluelesshdProcess {
             .args([
                 Path::new("--ro-bind"),
                 dir.user_ssh.as_ref(),
-                users::get_user_by_uid(users::get_current_uid())
+                uzers::get_user_by_uid(uzers::get_current_uid())
                     .unwrap()
                     .home_dir()
                     .join(".ssh")

@@ -20,7 +20,7 @@ use tokio::process::Command;
 use tracing::debug;
 use tracing::trace;
 use tracing::warn;
-use users::os::unix::UserExt;
+use uzers::os::unix::UserExt;
 use zeroize::Zeroizing;
 
 use super::*;
