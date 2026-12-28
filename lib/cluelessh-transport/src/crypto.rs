@@ -278,6 +278,8 @@ const HOSTKEY_VERIFY_ECDSA_SHA2_NISTP256: HostKeyVerifyAlgorithm = HostKeyVerify
             .map_err(|err| peer_error!("incorrect signature: {err}"))
     },
 };
+
+#[derive(Clone)]
 pub struct AlgorithmNegotiation<T> {
     pub supported: Vec<T>,
 }

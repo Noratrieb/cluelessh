@@ -14,16 +14,33 @@ use cluelessh_format::numbers;
 use cluelessh_format::{NameList, Reader, Writer};
 use cluelessh_keys::private::PlaintextPrivateKey;
 use cluelessh_keys::signature::Signature;
-use tracing::{debug, info, trace};
+use tracing::{debug, info, trace, warn};
 
 pub struct ServerConnection {
     state: ServerState,
+    flags: ServerConnectionFlags,
     packet_transport: PacketTransport,
     rng: Box<dyn SshRng + Send + Sync>,
 
     config: ServerConfig,
 
     plaintext_packets: VecDeque<Packet>,
+}
+
+struct ServerConnectionFlags {
+    use_strict_kex: StrictKexState,
+}
+
+/// <https://www.ietf.org/archive/id/draft-ietf-sshm-strict-kex-00.html>
+enum StrictKexState {
+    /// No strict kex initiated, either at the start before negotiation or peer didn't support it.
+    Initial,
+    /// Received a non-KEXINIT message as the first one..
+    InitialViolated,
+    /// Strict kex is currently active, only kex messages are allowed.
+    Active,
+    /// The initial kex was completed, it doesn't matter anymore.
+    KexCompleted,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -98,11 +115,18 @@ impl ServerConnection {
             state: ServerState::ProtoExchange {
                 ident_parser: ProtocolIdentParser::new(),
             },
+            flags: ServerConnectionFlags {
+                use_strict_kex: StrictKexState::Initial,
+            },
             packet_transport: PacketTransport::new(),
             rng: Box::new(rng),
             config,
             plaintext_packets: VecDeque::new(),
         }
+    }
+
+    fn must_reject_non_kex(&self) -> bool {
+        matches!(self.flags.use_strict_kex, StrictKexState::Active)
     }
 
     pub fn recv_bytes(&mut self, mut bytes: &[u8]) -> Result<()> {
@@ -137,6 +161,12 @@ impl ServerConnection {
 
             trace!(%packet_type, %packet_type_string, packet_len = %packet.payload.len(), "Received packet");
 
+            if let StrictKexState::Initial = self.flags.use_strict_kex
+                && packet_type != numbers::SSH_MSG_KEXINIT
+            {
+                self.flags.use_strict_kex = StrictKexState::InitialViolated;
+            }
+
             // Handle some packets ignoring the state.
             match packet_type {
                 numbers::SSH_MSG_DISCONNECT => {
@@ -153,12 +183,18 @@ impl ServerConnection {
                     return Err(SshStatus::Disconnect);
                 }
                 numbers::SSH_MSG_IGNORE => {
+                    if self.must_reject_non_kex() {
+                        return Err(peer_error!("strict kex violation"));
+                    }
                     // <https://datatracker.ietf.org/doc/html/rfc4253#section-11.2>
                     let mut p = Reader::new(&packet.payload[1..]);
                     let _ = p.string()?;
                     continue;
                 }
                 numbers::SSH_MSG_DEBUG => {
+                    if self.must_reject_non_kex() {
+                        return Err(peer_error!("strict kex violation"));
+                    }
                     // <https://datatracker.ietf.org/doc/html/rfc4253#section-11.3>
                     let mut p = Reader::new(&packet.payload[1..]);
                     let always_display = p.bool()?;
@@ -184,13 +220,27 @@ impl ServerConnection {
 
                     let sup_algs = SupportedAlgorithms::secure(&self.config.host_keys);
 
-                    let kex_algorithm = sup_algs.key_exchange.find(false, kex.kex_algorithms.0)?;
+                    let kex_algorithm = sup_algs
+                        .key_exchange
+                        .clone()
+                        .find(false, kex.kex_algorithms.0)?;
                     debug!(name = %kex_algorithm.name(), "Using KEX algorithm");
 
                     // <https://datatracker.ietf.org/doc/html/rfc8308#section-2.1>
                     // TODO: Send some extensions
                     // TODO: Because of the terrapin attack, we probably want to implement strict kex for that.
                     let _client_supports_extensions = kex.kex_algorithms.contains("ext-info-c");
+
+                    let use_strict_kex =
+                        kex.kex_algorithms.contains("kex-strict-c-v00@openssh.com");
+
+                    if use_strict_kex {
+                        if let StrictKexState::InitialViolated = self.flags.use_strict_kex {
+                            return Err(peer_error!("initial strict kex violation"));
+                        }
+                        self.flags.use_strict_kex = StrictKexState::Active;
+                        debug!("Using strict KEX");
+                    }
 
                     let server_host_key_algorithm = sup_algs
                         .hostkey_sign
@@ -236,7 +286,10 @@ impl ServerConnection {
                     let mut cookie = [0; 16];
                     self.rng.fill_bytes(&mut cookie);
                     // <https://datatracker.ietf.org/doc/html/rfc8308#section-2.1>
-                    let kex_algorithms = format!("{},ext-info-s", kex_algorithm.name());
+                    let kex_algorithms = format!(
+                        "{},ext-info-s,kex-strict-s-v00@openssh.com",
+                        sup_algs.key_exchange.to_name_list()
+                    );
                     let server_kexinit = KeyExchangeInitPacket {
                         cookie,
                         // TODO: we should send *all* our algorithms here...
@@ -266,6 +319,7 @@ impl ServerConnection {
                     };
 
                     let client_identification = take(client_identification);
+
                     let server_kexinit_payload = server_kexinit.to_bytes();
                     self.packet_transport.queue_packet(Packet {
                         payload: server_kexinit_payload.clone(),
@@ -320,6 +374,15 @@ impl ServerConnection {
                     self.packet_transport.queue_packet(Packet {
                         payload: vec![numbers::SSH_MSG_NEWKEYS],
                     });
+
+                    let reset_seq_nr = matches!(self.flags.use_strict_kex, StrictKexState::Active);
+                    self.flags.use_strict_kex = StrictKexState::KexCompleted;
+
+                    if reset_seq_nr {
+                        self.packet_transport.reset_seq_nrs();
+                    } else {
+                        warn!("Strict KEX mitigation was not used for connection");
+                    }
 
                     self.packet_transport.set_key(
                         *h,

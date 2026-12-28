@@ -168,6 +168,11 @@ impl PacketTransport {
             ));
         }
     }
+
+    pub(crate) fn reset_seq_nrs(&mut self) {
+        self.recv_next_seq_nr = 0;
+        self.send_next_seq_nr = 0;
+    }
 }
 
 /*
