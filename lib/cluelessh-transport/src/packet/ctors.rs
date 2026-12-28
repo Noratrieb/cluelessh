@@ -3,7 +3,7 @@ use cluelessh_format::Writer;
 
 #[allow(non_camel_case_types)]
 mod ssh_type_to_rust {
-    pub(super) use {bool, u32, u8};
+    pub(super) use {bool, u8, u32};
     pub(super) type string<'a> = &'a [u8];
     pub(super) type name_list<'a> = cluelessh_format::NameList<'a>;
 }

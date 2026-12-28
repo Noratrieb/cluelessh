@@ -3,24 +3,24 @@ use std::{
     os::fd::{FromRawFd, OwnedFd},
     pin::Pin,
     sync::Arc,
-    task::{ready, Poll},
+    task::{Poll, ready},
 };
 
 use crate::{
-    rpc, MemFd, SerializedConnectionState, PRIVSEP_CONNECTION_RPC_CLIENT_FD,
-    PRIVSEP_CONNECTION_STATE_FD, PRIVSEP_CONNECTION_STREAM_FD,
+    MemFd, PRIVSEP_CONNECTION_RPC_CLIENT_FD, PRIVSEP_CONNECTION_STATE_FD,
+    PRIVSEP_CONNECTION_STREAM_FD, SerializedConnectionState, rpc,
 };
 use cluelessh_protocol::{
-    connection::{ChannelKind, ChannelOperationKind, ChannelRequest},
     ChannelUpdateKind, SshStatus,
+    connection::{ChannelKind, ChannelOperationKind, ChannelRequest},
 };
 use cluelessh_tokio::{
-    server::{ServerAuth, ServerConnection},
     Channel,
+    server::{ServerAuth, ServerConnection},
 };
-use eyre::{bail, ensure, Result, WrapErr};
+use eyre::{Result, WrapErr, bail, ensure};
 use tokio::{
-    io::{unix::AsyncFd, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, unix::AsyncFd},
     net::TcpStream,
     sync::mpsc,
 };

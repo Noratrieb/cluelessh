@@ -24,7 +24,7 @@ use cluelessh_keys::{
     public::PublicKey,
 };
 use config::Config;
-use eyre::{bail, eyre, Context, Result};
+use eyre::{Context, Result, bail, eyre};
 use rustix::fs::MemfdFlags;
 use serde::{Deserialize, Serialize};
 use tokio::net::{TcpListener, TcpStream};
@@ -65,7 +65,9 @@ fn main() -> eyre::Result<()> {
             }
 
             if !rustix::process::getuid().is_root() {
-                warn!("Daemon not started as root. This disables several security mitigations and permits logging in as any other user");
+                warn!(
+                    "Daemon not started as root. This disables several security mitigations and permits logging in as any other user"
+                );
             }
 
             tokio::runtime::Builder::new_current_thread()

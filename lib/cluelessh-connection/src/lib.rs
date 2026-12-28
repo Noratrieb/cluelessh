@@ -3,9 +3,9 @@ use std::collections::{HashMap, VecDeque};
 use tracing::{debug, info, trace, warn};
 
 use cluelessh_format::numbers;
+use cluelessh_transport::Result;
 use cluelessh_transport::packet::Packet;
 use cluelessh_transport::peer_error;
-use cluelessh_transport::Result;
 
 /// A channel number (on our side).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

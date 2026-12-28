@@ -14,10 +14,10 @@ use tokio::{
 };
 
 use cluelessh_protocol::{
-    auth::{AuthOption, CheckPublicKey, VerifyPassword, VerifySignature},
     ChannelUpdateKind, SshStatus,
+    auth::{AuthOption, CheckPublicKey, VerifyPassword, VerifySignature},
 };
-use eyre::{eyre, ContextCompat, OptionExt, Result, WrapErr};
+use eyre::{ContextCompat, OptionExt, Result, WrapErr, eyre};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tracing::info;
 
@@ -259,7 +259,7 @@ impl<S: AsyncRead + AsyncWrite> ServerConnection<S> {
                                 return Err(Error::ServerError(eyre!(
                                     "attemping to open channel twice: {}",
                                     update.number
-                                )))
+                                )));
                             }
                             // They opened.
                             None => {
@@ -299,7 +299,7 @@ impl<S: AsyncRead + AsyncWrite> ServerConnection<S> {
                                 return Err(Error::ServerError(eyre!(
                                     "attemping to open channel twice: {}",
                                     update.number
-                                )))
+                                )));
                             }
                         }
                     }
@@ -310,7 +310,7 @@ impl<S: AsyncRead + AsyncWrite> ServerConnection<S> {
                             .wrap_err("unknown channel")?;
                         match channel {
                             ChannelState::Pending { .. } => {
-                                return Err(Error::ServerError(eyre!("channel not ready yet")))
+                                return Err(Error::ServerError(eyre!("channel not ready yet")));
                             }
                             ChannelState::Ready(updates_send) => {
                                 let _ = updates_send.send(update.kind).await;

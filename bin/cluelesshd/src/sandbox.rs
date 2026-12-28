@@ -5,7 +5,7 @@ use std::{
     path::Path,
 };
 
-use eyre::{bail, Result, WrapErr};
+use eyre::{Result, WrapErr, bail};
 use rustix::{
     mount::UnmountFlags,
     process::WaitOptions,
@@ -15,7 +15,7 @@ use seccompiler::{BpfProgram, SeccompAction, SeccompFilter, SeccompRule, TargetA
 use tracing::{debug, trace, warn};
 
 use crate::{
-    SerializedConnectionState, PRIVSEP_CONNECTION_RPC_CLIENT_FD, PRIVSEP_CONNECTION_STREAM_FD,
+    PRIVSEP_CONNECTION_RPC_CLIENT_FD, PRIVSEP_CONNECTION_STREAM_FD, SerializedConnectionState,
 };
 
 #[tracing::instrument(skip(state), ret)]
@@ -215,13 +215,15 @@ fn seccomp() -> Result<()> {
     };
 
     let limit_fd = |fd: RawFd| {
-        SeccompRule::new(vec![Cond::new(
-            0, // fd
-            ArgLen::Dword,
-            Op::Eq,
-            fd as u64,
-        )
-        .unwrap()])
+        SeccompRule::new(vec![
+            Cond::new(
+                0, // fd
+                ArgLen::Dword,
+                Op::Eq,
+                fd as u64,
+            )
+            .unwrap(),
+        ])
         .unwrap()
     };
 

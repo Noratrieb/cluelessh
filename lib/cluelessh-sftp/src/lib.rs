@@ -9,8 +9,8 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use cluelessh_format::{numbers, Writer};
-use eyre::{bail, ensure, OptionExt, Result};
+use cluelessh_format::{Writer, numbers};
+use eyre::{OptionExt, Result, bail, ensure};
 use rustix::fs::{Mode, OFlags};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -108,7 +108,7 @@ impl SftpServer {
                 let mut w = Writer::new();
                 w.u8(numbers::SSH_FXP_VERSION);
                 w.u32(3); // version
-                          // newline extension
+                // newline extension
                 w.string("newline");
                 w.string("\n");
                 self.send_packet(w.finish()).await?;

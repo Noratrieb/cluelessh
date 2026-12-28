@@ -5,14 +5,15 @@ use std::{collections::VecDeque, mem};
 use tracing::{debug, info, trace};
 
 use crate::{
+    Msg, Result, SessionId, SshRng, SshStatus,
     crypto::{
         self, AlgorithmName, EncodedSshSignature, EncryptionAlgorithm, HostKeyVerifyAlgorithm,
         ServerKeyExchangeResponse, SharedSecret, SupportedAlgorithms,
     },
     packet::{Packet, PacketTransport, ProtocolIdentParser, RecvBytesResult},
-    peer_error, Msg, Result, SessionId, SshRng, SshStatus,
+    peer_error,
 };
-use cluelessh_format::{numbers, NameList, Reader, Writer};
+use cluelessh_format::{NameList, Reader, Writer, numbers};
 
 pub struct ClientConnection {
     state: ClientState,

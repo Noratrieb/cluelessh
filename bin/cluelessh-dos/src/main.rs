@@ -1,7 +1,7 @@
 use std::{
     sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -17,8 +17,8 @@ use tokio::{
 use tracing::{error, info};
 
 use cluelessh_protocol::{
-    transport::{self},
     SshStatus,
+    transport::{self},
 };
 use tracing_subscriber::EnvFilter;
 

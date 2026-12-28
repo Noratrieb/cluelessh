@@ -5,7 +5,7 @@ use cluelessh_format::{Reader, Writer};
 use ml_dsa::MlDsa44;
 
 use crate::public::PublicKey;
-use crate::{util, KeyGenerationParams};
+use crate::{KeyGenerationParams, util};
 
 pub struct EncryptedPrivateKeys {
     pub public_keys: Vec<PublicKey>,

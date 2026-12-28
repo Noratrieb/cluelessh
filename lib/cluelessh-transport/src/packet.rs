@@ -5,9 +5,9 @@ use std::mem;
 
 use tracing::{debug, trace};
 
-use crate::crypto::{self, EncryptionAlgorithm, Keys, Plaintext, Session, SharedSecret};
 use crate::Result;
-use crate::{peer_error, SessionId};
+use crate::crypto::{self, EncryptionAlgorithm, Keys, Plaintext, Session, SharedSecret};
+use crate::{SessionId, peer_error};
 use cluelessh_format::numbers;
 use cluelessh_format::{NameList, Reader, Writer};
 

@@ -1,6 +1,6 @@
 use crate::Result;
 #[expect(deprecated)]
-use aes_gcm::{aead::AeadInPlace, KeyInit};
+use aes_gcm::{KeyInit, aead::AeadInPlace};
 use chacha20::cipher::{StreamCipher, StreamCipherSeek};
 use subtle::ConstantTimeEq;
 

@@ -1,8 +1,8 @@
 use std::collections::VecDeque;
 
-use cluelessh_format::{numbers, Reader};
+use cluelessh_format::{Reader, numbers};
 use cluelessh_transport::packet::PacketParser;
-use eyre::{ensure, eyre, Result};
+use eyre::{Result, ensure, eyre};
 
 #[derive(Debug)]
 pub struct Packet {

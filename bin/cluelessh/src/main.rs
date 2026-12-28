@@ -3,9 +3,9 @@ use std::{collections::HashSet, sync::Arc};
 use clap::Parser;
 
 use cluelessh_keys::public::PublicKey;
-use cluelessh_tokio::client::SignatureResult;
 use cluelessh_tokio::PendingChannel;
-use eyre::{bail, Context, ContextCompat, OptionExt, Result};
+use cluelessh_tokio::client::SignatureResult;
+use eyre::{Context, ContextCompat, OptionExt, Result, bail};
 use tokio::net::TcpStream;
 use tracing::{debug, error};
 

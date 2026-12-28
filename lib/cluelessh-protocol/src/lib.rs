@@ -276,9 +276,9 @@ impl ClientConnection {
 pub mod auth {
     use std::collections::{HashSet, VecDeque};
 
-    use cluelessh_format::{numbers, NameList};
+    use cluelessh_format::{NameList, numbers};
     use cluelessh_keys::{public::PublicKey, signature::Signature};
-    use cluelessh_transport::{packet::Packet, peer_error, Result, SessionId};
+    use cluelessh_transport::{Result, SessionId, packet::Packet, peer_error};
     use tracing::debug;
 
     pub struct ServerAuth {
@@ -344,7 +344,10 @@ pub mod auth {
         }
 
         pub fn recv_packet(&mut self, packet: Packet) -> Result<()> {
-            assert!(self.is_authenticated.is_none(), "Must not feed more packets to authentication after authentication is been completed, check with .is_authenticated()");
+            assert!(
+                self.is_authenticated.is_none(),
+                "Must not feed more packets to authentication after authentication is been completed, check with .is_authenticated()"
+            );
 
             // This is a super simplistic implementation of RFC4252 SSH authentication.
             // We ask for a public key, and always let that one pass.
@@ -579,7 +582,10 @@ pub mod auth {
         }
 
         pub fn recv_packet(&mut self, packet: Packet) -> Result<()> {
-            assert!(!self.is_authenticated, "Must not feed more packets to authentication after authentication is been completed, check with .is_authenticated()");
+            assert!(
+                !self.is_authenticated,
+                "Must not feed more packets to authentication after authentication is been completed, check with .is_authenticated()"
+            );
 
             let mut p = packet.payload_parser();
             let packet_type = p.u8()?;
@@ -622,7 +628,7 @@ pub mod auth {
                     return Err(peer_error!(
                         "unexpected packet: {}",
                         numbers::packet_type_to_string(packet_type)
-                    ))
+                    ));
                 }
             }
 

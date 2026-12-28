@@ -10,7 +10,7 @@ use cluelessh_keys::{
     private::{EncryptedPrivateKeys, KeyEncryptionParams, PlaintextPrivateKey, PrivateKey},
     public::{PublicKey, PublicKeyWithComment},
 };
-use eyre::{bail, Context};
+use eyre::{Context, bail};
 
 #[derive(clap::Parser)]
 struct Args {

@@ -8,7 +8,7 @@ use crate::packet::{
     KeyExchangeEcDhInitPacket, KeyExchangeInitPacket, Packet, PacketTransport, ProtocolIdentParser,
     RecvBytesResult,
 };
-use crate::{peer_error, Msg, SshRng, SshStatus};
+use crate::{Msg, SshRng, SshStatus, peer_error};
 use crate::{Result, SessionId};
 use cluelessh_format::numbers;
 use cluelessh_format::{NameList, Reader, Writer};
@@ -381,7 +381,7 @@ impl ServerConnection {
                     _ => {
                         return Err(peer_error!(
                             "unexpected packet: {packet_type}, expected SSH_MSG_SERVICE_REQUEST"
-                        ))
+                        ));
                     }
                 },
                 ServerState::Open { .. } => {
@@ -494,9 +494,9 @@ mod tests {
     use hex_literal::hex;
 
     use crate::{
+        SshRng,
         packet::MsgKind,
         server::{ServerConfig, ServerConnection},
-        SshRng,
     };
 
     struct NoRng;
@@ -579,8 +579,12 @@ mod tests {
             },
             // Service Request (encrypted)
             Part {
-                client: &hex!("09ca4db7baeb24836a1f7d22368055bf4c26981ed86738ac7a5c31d0730ad656f1967853781dff91ee1c4de8"),
-                server: &hex!("7b444c0d5faf740d350701a054ea469fab1c98e4b669e4872a454163edb42ec5e4fa95c404ab601f016bd259"),
+                client: &hex!(
+                    "09ca4db7baeb24836a1f7d22368055bf4c26981ed86738ac7a5c31d0730ad656f1967853781dff91ee1c4de8"
+                ),
+                server: &hex!(
+                    "7b444c0d5faf740d350701a054ea469fab1c98e4b669e4872a454163edb42ec5e4fa95c404ab601f016bd259"
+                ),
             },
         ];
 

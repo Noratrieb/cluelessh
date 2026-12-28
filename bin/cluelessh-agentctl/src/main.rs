@@ -4,7 +4,7 @@ use clap::Parser;
 use cluelessh_agent_client::{IdentityAnswer, SocketAgentConnection};
 use cluelessh_format::Writer;
 use cluelessh_keys::public::PublicKey;
-use eyre::{bail, Context};
+use eyre::{Context, bail};
 use sha2::Digest;
 
 #[derive(clap::Parser, Debug)]

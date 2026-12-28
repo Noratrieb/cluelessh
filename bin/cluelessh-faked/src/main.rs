@@ -3,17 +3,17 @@ mod readline;
 use std::{net::SocketAddr, sync::Arc};
 
 use cluelessh_keys::private::EncryptedPrivateKeys;
-use cluelessh_tokio::{server::ServerAuth, Channel};
-use eyre::{eyre, Context, OptionExt, Result};
+use cluelessh_tokio::{Channel, server::ServerAuth};
+use eyre::{Context, OptionExt, Result, eyre};
 use tokio::{
     net::{TcpListener, TcpStream},
     sync::Mutex,
 };
-use tracing::{debug, error, info, info_span, warn, Instrument};
+use tracing::{Instrument, debug, error, info, info_span, warn};
 
 use cluelessh_protocol::{
-    connection::{ChannelKind, ChannelOperationKind, ChannelRequest},
     ChannelUpdateKind, SshStatus,
+    connection::{ChannelKind, ChannelOperationKind, ChannelRequest},
 };
 use tracing_subscriber::EnvFilter;
 
@@ -328,19 +328,19 @@ fn execute_command(command: &[u8]) -> ProcessOutput {
             return ProcessOutput {
                 status: 0,
                 stdout: UNAME_SVNRM.to_vec(),
-            }
+            };
         }
         "uname -a" => {
             return ProcessOutput {
                 status: 0,
                 stdout: UNAME_A.to_vec(),
-            }
+            };
         }
         "cat /proc/cpuinfo|grep name|cut -f2 -d':'|uniq -c ; uname -a" => {
             return ProcessOutput {
                 status: 0,
                 stdout: CPUINFO_UNAME_A.to_vec(),
-            }
+            };
         }
         _ => {}
     }

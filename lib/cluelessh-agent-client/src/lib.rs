@@ -1,6 +1,6 @@
 use cluelessh_format::{Reader, Writer};
-use cluelessh_transport::{packet::PacketParser, SshStatus};
-use eyre::{bail, eyre, Context};
+use cluelessh_transport::{SshStatus, packet::PacketParser};
+use eyre::{Context, bail, eyre};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tracing::{debug, trace};
 

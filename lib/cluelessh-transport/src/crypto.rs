@@ -2,15 +2,16 @@ pub mod encrypt;
 
 use aes_gcm::aead::Generate;
 use cluelessh_keys::{public::PublicKey, signature::Signature};
-use ml_kem::{array::typenum::Unsigned, Encapsulate, KeySizeUser};
+use ml_kem::{Encapsulate, KeySizeUser, array::typenum::Unsigned};
 use p256::ecdsa::signature::Verifier;
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
 
 use crate::{
+    Msg, Result, SessionId, SshRng,
     packet::{EncryptedPacket, MsgKind, Packet, RawPacket},
-    peer_error, Msg, Result, SessionId, SshRng,
+    peer_error,
 };
 
 pub use secrecy::SecretSlice;

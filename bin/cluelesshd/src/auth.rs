@@ -10,7 +10,7 @@ use cluelessh_keys::{
 use cluelessh_protocol::auth::VerifySignature;
 use eyre::eyre;
 use tracing::debug;
-use users::{os::unix::UserExt, User};
+use users::{User, os::unix::UserExt};
 
 /// A known-authorized public key for a user.
 pub struct UserPublicKey {

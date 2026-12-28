@@ -3,11 +3,11 @@ use std::{
     io,
     os::fd::OwnedFd,
     pin::Pin,
-    task::{ready, Poll},
+    task::{Poll, ready},
 };
 
 use eyre::{Context, Result};
-use tokio::io::{unix::AsyncFd, AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, unix::AsyncFd};
 use tracing::debug;
 use tracing_subscriber::EnvFilter;
 
