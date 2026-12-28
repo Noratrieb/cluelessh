@@ -91,7 +91,7 @@ async fn connection_inner(
             let rpc_client = rpc_client1.clone();
             Box::pin(async move {
                 rpc_client
-                    .verify_signature(msg.user, msg.session_id, msg.public_key, msg.signature)
+                    .verify_signature(msg.user, msg.public_key, msg.signature)
                     .await
             })
         })),

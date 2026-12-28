@@ -57,9 +57,7 @@ fn main() -> eyre::Result<()> {
             }
 
             if !rustix::process::getuid().is_root() {
-                warn!(
-                    "Daemon not started as root. This disables several security mitigations and permits logging in as any other user"
-                );
+                warn!("Daemon not started as root. This doesn't allow logging in as other users");
             }
 
             tokio::runtime::Builder::new_current_thread()
@@ -114,12 +112,6 @@ struct SerializedConnectionState {
 }
 
 async fn main_process(config: Config) -> Result<()> {
-    let is_root = rustix::process::getuid().is_root();
-
-    if !is_root {
-        info!("Not running as root, disabling unprivileged setuid");
-    }
-
     let host_keys = load_host_keys(&config.auth.host_keys).await?.into_keys();
 
     if host_keys.is_empty() {

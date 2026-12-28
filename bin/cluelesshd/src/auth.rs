@@ -66,7 +66,7 @@ impl UserPublicKey {
     }
 }
 
-pub async fn verify_signature(auth: VerifySignature) -> eyre::Result<Option<User>> {
+pub async fn verify_signature(auth: VerifySignature) -> eyre::Result<Option<AuthenticatedUser>> {
     let result = UserPublicKey::for_user_and_key(auth.user.clone(), &auth.public_key).await;
 
     debug!(user = %auth.user, err = ?result.as_ref().err(), "Attempting publickey signature");
@@ -82,7 +82,7 @@ pub async fn verify_signature(auth: VerifySignature) -> eyre::Result<Option<User
             );
 
             if user_key.verify_signature(&sign_data, &auth.signature) {
-                Ok(Some(user_key.user))
+                Ok(Some(AuthenticatedUser(user_key.user)))
             } else {
                 Ok(None)
             }
@@ -109,5 +109,13 @@ pub async fn check_pubkey(user: String, public_key: PublicKey) -> eyre::Result<b
             | AuthError::NoAuthorizedKeys(_),
         ) => Ok(false),
         Err(AuthError::InvalidAuthorizedKeys(err)) => Err(eyre!(err)),
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct AuthenticatedUser(users::User);
+impl AuthenticatedUser {
+    pub(crate) fn user(&self) -> &users::User {
+        &self.0
     }
 }
