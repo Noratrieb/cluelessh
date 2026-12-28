@@ -216,7 +216,10 @@ impl ServerConnection {
                     p.u8()?;
                     let data = p.string()?;
 
-                    debug!("Received ping of {len} bytes, ponging back", len = data.len());
+                    trace!(
+                        "Received ping of {len} bytes, ponging back",
+                        len = data.len()
+                    );
 
                     self.packet_transport
                         .queue_packet(Packet::new_msg_pong(data));
