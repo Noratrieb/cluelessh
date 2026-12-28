@@ -44,7 +44,7 @@ impl PacketTransport {
         }
     }
 
-    pub fn packets(&mut self) -> impl IntoIterator<Item = Packet> {
+    pub fn packets(&mut self) -> impl IntoIterator<Item = Packet> + use<> {
         std::mem::take(&mut self.packets)
     }
 
