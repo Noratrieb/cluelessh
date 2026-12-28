@@ -214,7 +214,7 @@ impl Packet {
         //    return Err(peer_error!("full packet length must be multiple of 8: {}", bytes.len()));
         //}
 
-        if payload.len() < 1 {
+        if payload.is_empty() {
             return Err(peer_error!("empty packet without a type"));
         }
 
@@ -247,7 +247,7 @@ impl Packet {
         new.extend_from_slice(&u32::to_be_bytes(packet_len as u32));
         new.extend_from_slice(&[padding_len]);
         new.extend_from_slice(&self.payload);
-        new.extend(std::iter::repeat(0).take(padding_len as usize));
+        new.extend(std::iter::repeat_n(0, padding_len as usize));
 
         assert!((let_bytes + 1 + self.payload.len() + (padding_len as usize)) % 8 == 0);
 

@@ -308,7 +308,7 @@ impl<T: AlgorithmName> AlgorithmNegotiation<T> {
         };
 
         for alg_name in client_algs {
-            if server_algs.iter().any(|peer| *peer == alg_name) {
+            if server_algs.contains(&alg_name) {
                 // Algorithm is supported
                 if let Some(alg) = self.supported.iter().position(|alg| alg.name() == alg_name) {
                     return Ok(self.supported.remove(alg));
@@ -554,7 +554,7 @@ fn derive_key(
             // RFC10042 encodes K as a string instead of mpint.
             // <https://www.rfc-editor.org/info/rfc10042/#section-2.5>
             let secret = k.bytes.expose_secret();
-            hash.update(&u32::to_be_bytes(secret.len() as u32));
+            hash.update(u32::to_be_bytes(secret.len() as u32));
             hash.update(secret);
         } else {
             encode_mpint_for_hash(k.bytes.expose_secret(), |data| hash.update(data));

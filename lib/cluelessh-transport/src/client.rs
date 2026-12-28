@@ -61,7 +61,7 @@ enum ClientState {
 }
 
 impl ClientConnection {
-    pub fn new(rng: impl SshRng + Send + Sync + 'static) -> Self {
+    pub fn new(rng: impl SshRng + 'static) -> Self {
         let client_ident = b"SSH-2.0-ClueleSSH\r\n".to_vec();
 
         let mut packet_transport = PacketTransport::new();

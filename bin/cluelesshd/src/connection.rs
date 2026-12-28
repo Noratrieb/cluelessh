@@ -433,7 +433,7 @@ impl SessionState {
 
         if self.pty_term.is_some() {
             ensure!(
-                fds.len() == 0,
+                fds.is_empty(),
                 "RPC Server sent back FDs despite being in PTY mode"
             );
         } else {

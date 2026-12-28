@@ -119,7 +119,7 @@ fn unshare_namespaces() -> Result<()> {
             match code {
                 Err(_) => std::process::exit(2),
                 Ok(None) => std::process::exit(1),
-                Ok(Some((_, code))) => std::process::exit(code.as_raw() as i32),
+                Ok(Some((_, code))) => std::process::exit(code.as_raw()),
             }
         }
         Fork::Child => {} // Move on
@@ -166,7 +166,7 @@ fn unshare_namespaces() -> Result<()> {
             match code {
                 Err(_) => std::process::exit(2),
                 Ok(None) => std::process::exit(1),
-                Ok(Some((_, code))) => std::process::exit(code.as_raw() as i32),
+                Ok(Some((_, code))) => std::process::exit(code.as_raw()),
             }
         }
         Fork::Child => {} // Move on
@@ -189,7 +189,7 @@ fn unshare_namespaces() -> Result<()> {
     let old_root = &new_root.join("old-root");
 
     std::fs::create_dir_all(new_root)?;
-    std::fs::create_dir_all(&old_root)?;
+    std::fs::create_dir_all(old_root)?;
 
     rustix::mount::mount_bind(new_root, new_root).wrap_err("bind mount the empty dir")?;
 

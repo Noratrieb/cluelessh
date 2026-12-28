@@ -93,7 +93,7 @@ pub struct KeyExchangeResponse {
 }
 
 impl ServerConnection {
-    pub fn new(rng: impl SshRng + Send + Sync + 'static, config: ServerConfig) -> Self {
+    pub fn new(rng: impl SshRng + 'static, config: ServerConfig) -> Self {
         Self {
             state: ServerState::ProtoExchange {
                 ident_parser: ProtocolIdentParser::new(),

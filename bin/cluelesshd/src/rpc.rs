@@ -638,7 +638,7 @@ async fn send_with_fds(socket: &UnixDatagram, data: &[u8], fds: &[BorrowedFd<'_>
                 &mut ancillary,
                 SendFlags::empty(),
             )
-            .map_err(|errno| io::Error::from(errno))?;
+            .map_err(io::Error::from)?;
             Ok(())
         })
         .await
@@ -658,7 +658,7 @@ async fn receive_with_fds<R: DeserializeOwned>(socket: &UnixDatagram) -> Result<
                 &mut cmesg_buf,
                 RecvFlags::empty(),
             )
-            .map_err(|errno| io::Error::from(errno))
+            .map_err(io::Error::from)
         })
         .await?;
 

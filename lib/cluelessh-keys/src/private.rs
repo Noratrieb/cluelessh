@@ -259,7 +259,7 @@ impl EncryptedPrivateKeys {
                     const MLDSA_PUBLIC_KEY_LEN: usize = 1312;
 
                     let (public_key_mldsa, public_key_ed25519) =
-                        util::decode_paired::<MLDSA_PUBLIC_KEY_LEN, 32>(&p.string()?)?;
+                        util::decode_paired::<MLDSA_PUBLIC_KEY_LEN, 32>(p.string()?)?;
 
                     if public_key.0.encode().as_slice() != public_key_mldsa {
                         return Err(cluelessh_format::ParseError(format!("public key mismatch")));

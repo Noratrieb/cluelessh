@@ -219,7 +219,7 @@ impl PublicKey {
         match self {
             PublicKey::Ed25519 { public_key } => match signature {
                 Signature::Ed25519 { signature } => {
-                    public_key.verify_strict(data, &signature).is_ok()
+                    public_key.verify_strict(data, signature).is_ok()
                 }
                 _ => false,
             },
