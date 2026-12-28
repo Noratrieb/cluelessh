@@ -82,6 +82,10 @@ consts! {
     const SSH_MSG_CHANNEL_REQUEST = 98;
     const SSH_MSG_CHANNEL_SUCCESS = 99;
     const SSH_MSG_CHANNEL_FAILURE = 100;
+
+    // Vendor Extensions
+    const SSH2_MSG_PING = 192;
+    const SSH2_MSG_PONG = 193;
 }
 
 consts! {

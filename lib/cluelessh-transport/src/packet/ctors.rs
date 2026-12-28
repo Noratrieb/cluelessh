@@ -149,4 +149,6 @@ ctors! {
 
     fn new_msg_channel_success(SSH_MSG_CHANNEL_SUCCESS; recipient_channel: u32);
     fn new_msg_channel_failure(SSH_MSG_CHANNEL_FAILURE; recipient_channel: u32);
+
+    fn new_msg_pong(SSH2_MSG_PONG; data: string);
 }

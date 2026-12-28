@@ -334,7 +334,7 @@ async fn load_host_key(key_path: &PathBuf, host_keys: &mut HostKeySet) -> Result
 fn setup_tracing(config: &Config) {
     // Log to stdout
     let env_filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(&config.log_level));
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new( &config.log_level));
 
     tracing_subscriber::fmt().with_env_filter(env_filter).init();
 }

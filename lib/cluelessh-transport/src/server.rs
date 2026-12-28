@@ -29,6 +29,7 @@ pub struct ServerConnection {
 
 struct ServerConnectionFlags {
     use_strict_kex: StrictKexState,
+    use_extensions: bool,
 }
 
 /// <https://www.ietf.org/archive/id/draft-ietf-sshm-strict-kex-00.html>
@@ -117,6 +118,7 @@ impl ServerConnection {
             },
             flags: ServerConnectionFlags {
                 use_strict_kex: StrictKexState::Initial,
+                use_extensions: false,
             },
             packet_transport: PacketTransport::new(),
             rng: Box::new(rng),
@@ -208,6 +210,19 @@ impl ServerConnection {
                     }
                     continue;
                 }
+                numbers::SSH2_MSG_PING => {
+                    // <https://github.com/openssh/openssh-portable/blob/ff2488f5da81687e579b8ff3152755a85b82b4d0/PROTOCOL#L94>
+                    let mut p = packet.payload_parser();
+                    p.u8()?;
+                    let data = p.string()?;
+
+                    debug!("Received ping of {len} bytes, ponging back", len = data.len());
+
+                    self.packet_transport
+                        .queue_packet(Packet::new_msg_pong(data));
+
+                    continue;
+                }
                 _ => {}
             }
 
@@ -227,9 +242,7 @@ impl ServerConnection {
                     debug!(name = %kex_algorithm.name(), "Using KEX algorithm");
 
                     // <https://datatracker.ietf.org/doc/html/rfc8308#section-2.1>
-                    // TODO: Send some extensions
-                    // TODO: Because of the terrapin attack, we probably want to implement strict kex for that.
-                    let _client_supports_extensions = kex.kex_algorithms.contains("ext-info-c");
+                    self.flags.use_extensions = kex.kex_algorithms.contains("ext-info-c");
 
                     let use_strict_kex =
                         kex.kex_algorithms.contains("kex-strict-c-v00@openssh.com");
@@ -320,7 +333,7 @@ impl ServerConnection {
 
                     let client_identification = take(client_identification);
 
-                    let server_kexinit_payload = server_kexinit.to_bytes();
+                    let server_kexinit_payload: Vec<u8> = server_kexinit.to_bytes();
                     self.packet_transport.queue_packet(Packet {
                         payload: server_kexinit_payload.clone(),
                     });
@@ -436,6 +449,20 @@ impl ServerConnection {
                             debug!(?name, "Received extension");
                         }
 
+                        self.packet_transport.queue_packet(Packet {
+                            payload: {
+                                let mut writer = Writer::new();
+                                writer.u8(numbers::SSH_MSG_EXT_INFO);
+                                let extensions = Self::server_extensions();
+                                writer.u32(extensions.len() as u32);
+                                for ext in extensions {
+                                    writer.string(ext.name);
+                                    writer.string(ext.value);
+                                }
+                                writer.finish()
+                            },
+                        });
+
                         self.state = ServerState::ServiceRequest {
                             session_id: *session_id,
                             may_send_extensions: false,
@@ -522,6 +549,28 @@ impl ServerConnection {
     pub fn send_plaintext_packet(&mut self, packet: Packet) {
         self.packet_transport.queue_packet(packet);
     }
+
+    fn server_extensions() -> impl Iterator<Item = ServerExtension> + ExactSizeIterator {
+        [
+            ServerExtension {
+                name: "server-sig-algs",
+                value: cluelessh_keys::SUPPORTED_KEY_ALGORITHMS
+                    .join(",")
+                    .into_bytes(),
+            },
+            // <https://github.com/openssh/openssh-portable/blob/ff2488f5da81687e579b8ff3152755a85b82b4d0/PROTOCOL#L94>
+            ServerExtension {
+                name: "ping@openssh.com",
+                value: "0".as_bytes().to_owned(),
+            },
+        ]
+        .into_iter()
+    }
+}
+
+struct ServerExtension {
+    name: &'static str,
+    value: Vec<u8>,
 }
 
 pub fn do_key_exchange(

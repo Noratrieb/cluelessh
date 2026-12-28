@@ -118,13 +118,31 @@ impl Debug for SerializableSharedSecret {
 impl secrecy::CloneableSecret for SerializableSharedSecret {}
 impl secrecy::SerializableSecret for SerializableSharedSecret {}
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct KeyExchangeResponse {
     pub hash: SessionId,
     pub server_ephemeral_public_key: Vec<u8>,
     pub shared_secret_bytes: secrecy::SecretBox<SerializableSharedSecret>,
     pub shared_secret_kex_algorithm_type: KexAlgorithmType,
     pub signature: Signature,
+}
+
+impl Debug for KeyExchangeResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KeyExchangeResponse")
+            .field("hash", &self.hash)
+            .field(
+                "server_ephemeral_public_key",
+                &"..",
+            )
+            .field("shared_secret_bytes", &"..")
+            .field(
+                "shared_secret_kex_algorithm_type",
+                &self.shared_secret_kex_algorithm_type,
+            )
+            .field("signature", &"..")
+            .finish()
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
