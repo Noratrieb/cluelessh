@@ -32,7 +32,13 @@ pub(crate) async fn spawn_connection_child(
         rustix::io::dup(init_client.as_fd()).wrap_err("duping init client socket fd")?;
 
     cmd.arg("--unshare-all");
+    cmd.arg("--unshare-user");
     cmd.arg("--new-session");
+    cmd.args(["--hostname", "cluelessh-connection"]);
+    cmd.args(["--cap-drop", "ALL"]);
+    cmd.args(["--uid", "65534"]);
+    cmd.args(["--gid", "65534"]);
+    cmd.arg("--die-with-parent");
     cmd.args([
         "--sync-fd",
         init_client.as_fd().as_raw_fd().to_string().as_str(),
@@ -48,6 +54,7 @@ pub(crate) async fn spawn_connection_child(
         cmd.arg(&dep);
     }
 
+    cmd.arg("--clearenv");
     cmd.args(["--setenv", "CLUELESSH_PRIVSEP_PROCESS", "connection"]);
     cmd.args([
         "--setenv",
