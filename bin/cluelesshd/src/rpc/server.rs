@@ -23,6 +23,8 @@ use tracing::warn;
 use uzers::os::unix::UserExt;
 use zeroize::Zeroizing;
 
+use crate::sandbox;
+
 use super::*;
 
 pub struct Server {
@@ -307,6 +309,16 @@ impl Server {
             cmd.stdin(Stdio::piped());
             cmd.stdout(Stdio::piped());
             cmd.stderr(Stdio::piped());
+
+            crate::pty::start_session_without_tty_for_command(&mut cmd);
+        }
+
+        // SAFETY: All other FDs are not relied on by the child or spawning (hopefully)
+        unsafe {
+            cmd.pre_exec(move || {
+                sandbox::close_all_fd_except(&mut [0, 1, 2])?;
+                Ok(())
+            });
         }
 
         cmd.current_dir(user.home_dir());
@@ -314,8 +326,13 @@ impl Server {
         cmd.uid(user.uid());
         cmd.gid(user.primary_group_id());
 
-        for (k, v) in req.env {
-            cmd.env(k, v);
+        // Restricted login shells like git may rely on not passing certain evil environment vars
+        // (same concept as sudo), so we don't allow any by default, like OpenSSH.
+        // OpenSSH has an option AcceptEnv taking a list which is empty by default. 
+        if self.config.accept_env {
+            for (k, v) in req.env {
+                cmd.env(k, v);
+            }
         }
 
         debug!(cmd = %cmd_arg0.display(), uid = %user.uid(), gid = %user.primary_group_id(), "Executing process");

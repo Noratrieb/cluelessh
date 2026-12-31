@@ -1,6 +1,6 @@
 use std::{
     net::SocketAddr,
-    os::fd::{AsFd, AsRawFd},
+    os::fd::{AsFd, AsRawFd, RawFd},
     process::Stdio,
 };
 
@@ -30,6 +30,7 @@ pub(crate) async fn spawn_connection_child(
 
     let init_client_fd =
         rustix::io::dup(init_client.as_fd()).wrap_err("duping init client socket fd")?;
+    let init_client_raw_fd = init_client_fd.as_raw_fd();
 
     cmd.arg("--unshare-all");
     cmd.arg("--unshare-user");
@@ -59,7 +60,7 @@ pub(crate) async fn spawn_connection_child(
     cmd.args([
         "--setenv",
         "CLUELESSH_INIT_SOCKET_FD",
-        init_client_fd.as_raw_fd().to_string().as_str(),
+        init_client_raw_fd.to_string().as_str(),
     ]);
 
     cmd.arg(exe);
@@ -67,6 +68,15 @@ pub(crate) async fn spawn_connection_child(
     cmd.stdin(Stdio::null())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
+
+    // SAFETY: We don't call functions that aren't async-signal-safe
+    unsafe {
+        cmd.pre_exec(move || {
+            close_all_fd_except(&mut [1, 2, init_client_raw_fd])?;
+
+            Ok(())
+        });
+    }
 
     let mut listen_child = cmd
         .spawn()
@@ -109,6 +119,37 @@ pub(crate) async fn spawn_connection_child(
         if !status.success() {
             bail!("connection child process failed: {}", status);
         }
+    }
+
+    Ok(())
+}
+
+pub unsafe fn close_all_fd_except(except: &mut [RawFd]) -> std::io::Result<()> {
+    unsafe fn close_range(from: RawFd, to: RawFd) -> std::io::Result<()> {
+        if from >= to {
+            return Ok(());
+        }
+        // libc close_range is not async-signal-safe, so syscall directly.
+        let result = unsafe { libc::syscall(libc::SYS_close_range, from, to, 0) };
+        if result.is_negative() {
+            Err(std::io::Error::from_raw_os_error(-(result as i32)))
+        } else {
+            Ok(())
+        }
+    }
+
+    except.sort_unstable();
+
+    let mut start_range = 0;
+    for open_fd in except {
+        let last = *open_fd - 1;
+        unsafe {
+            close_range(start_range, last)?;
+        }
+        start_range = *open_fd + 1;
+    }
+    unsafe {
+        close_range(start_range, RawFd::MAX)?;
     }
 
     Ok(())

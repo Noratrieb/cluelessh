@@ -76,3 +76,12 @@ pub fn start_session_for_command(user_pty: OwnedFd, term: String, cmd: &mut Comm
 
     Ok(())
 }
+
+pub fn start_session_without_tty_for_command(cmd: &mut Command) {
+    unsafe {
+        cmd.pre_exec(|| {
+            rustix::process::setsid()?;
+            Ok(())
+        });
+    }
+}

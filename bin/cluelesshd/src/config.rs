@@ -15,6 +15,8 @@ use crate::Args;
 pub struct Config {
     #[serde(default = "default_info")]
     pub log_level: String,
+    #[serde(default = "default_false")]
+    pub accept_env: bool,
     pub net: NetConfig,
     pub auth: AuthConfig,
     #[serde(default)]
@@ -85,6 +87,10 @@ fn default_info() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_false() -> bool {
+    false
 }
 
 fn addr_default() -> IpAddr {

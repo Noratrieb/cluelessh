@@ -138,7 +138,15 @@ async fn main_process(config: Config) -> Result<()> {
     notify_address(&listener);
 
     loop {
-        let (next_stream, peer_addr) = listener.accept().await?;
+        let accept_result = listener.accept().await;
+
+        let (next_stream, peer_addr) = match accept_result {
+            Ok((next_stream, peer_addr)) => (next_stream, peer_addr),
+            Err(err) => {
+                warn!(?err, "accept error");
+                continue;
+            }
+        };
 
         info!("Received connection from {peer_addr}");
 
