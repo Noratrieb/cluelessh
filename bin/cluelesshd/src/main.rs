@@ -2,8 +2,10 @@ mod auth;
 mod config;
 mod connection;
 mod pty;
+mod read_file;
 mod rpc;
 mod sandbox;
+mod utils;
 
 use std::{
     io::{Read, Seek, SeekFrom},
@@ -40,6 +42,10 @@ fn main() -> eyre::Result<()> {
 
                     std::process::exit(1);
                 }
+                Ok(())
+            }
+            "read-file" => {
+                read_file::read_file();
                 Ok(())
             }
             _ => bail!("unknown CLUELESSH_PRIVSEP_PROCESS: {privsep_process}"),

@@ -1,7 +1,5 @@
 //! User authentication.
 
-use std::io;
-
 use cluelessh_keys::{
     authorized_keys::{self, AuthorizedKeys},
     public::{PublicKey, PublicKeyWithComment},
@@ -23,7 +21,7 @@ pub enum AuthError {
     #[error("unknown user")]
     UnknownUser,
     #[error("~/.ssh/authorized_keys not found")]
-    NoAuthorizedKeys(#[source] io::Error),
+    NoAuthorizedKeys(#[source] eyre::Report),
     #[error("invalid ~/.ssh/authorized_keys")]
     InvalidAuthorizedKeys(#[from] authorized_keys::Error),
     #[error("public key not authorized")]
@@ -43,11 +41,14 @@ impl UserPublicKey {
 
         let user_home = user.home_dir();
 
-        let sshd_dir = user_home.join(".ssh").join("authorized_keys");
+        let authorized_keys_path = user_home.join(".ssh").join("authorized_keys");
 
-        let file = tokio::fs::read_to_string(sshd_dir)
+        let file = crate::read_file::read_file_as(&authorized_keys_path, &user)
             .await
             .map_err(AuthError::NoAuthorizedKeys)?;
+
+        let file = str::from_utf8(&file)
+            .map_err(|_| AuthError::NoAuthorizedKeys(eyre!("invalid UTF-8")))?;
 
         let authorized_keys = AuthorizedKeys::parse(&file)?;
 
